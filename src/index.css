@@ -38,13 +38,13 @@
   --text-sidebar-muted:    #4A5F7A;
 
   /* ── Surfaces ───────────────────────────────────────────────────────────── */
-  --surface-app:           #F7F5EF;         /* Warm cream app background               */
-  --surface-card:          #FCFBF7;
-  --surface-card-raw:      252, 251, 247;
-  --surface-sidebar:       #F2F0E8;        /* Warm cream sidebar                       */
+  --surface-app:           #F1F1EF;         /* Off-white app background               */
+  --surface-card:          #F8F8F6;
+  --surface-card-raw:      248, 248, 246;
+  --surface-sidebar:       #EAEAE8;        /* Off-white sidebar                       */
   --surface-overlay:       rgba(30, 55, 80, 0.45);
   --surface-mobile-overlay: rgba(232, 238, 246, 0.90);
-  --surface-mobile-header: rgba(247, 245, 239, 0.97);
+  --surface-mobile-header: rgba(241, 241, 239, 0.97);
   --surface-footer:        rgba(26, 115, 232, 0.06);
   --surface-filter-strip:  rgba(26, 115, 232, 0.05);
   --surface-row-hover:     rgba(26, 115, 232, 0.04);
@@ -80,11 +80,11 @@
   --gradient-button-cta:   linear-gradient(135deg, #F28C8C 0%, #D97070 100%);
   --gradient-button-accent: linear-gradient(135deg, #1A73E8 0%, #1557B0 100%);
   --gradient-logo:         linear-gradient(135deg, #1A73E8 0%, #5B9EF0 100%);
-  --gradient-login-bg:     radial-gradient(ellipse 80% 60% at 50% -10%, rgba(26,115,232,0.14) 0%, #EDEAE0 60%);
+  --gradient-login-bg:     radial-gradient(ellipse 80% 60% at 50% -10%, rgba(26,115,232,0.14) 0%, #E4E4E1 60%);
   --gradient-summary:      linear-gradient(135deg, #1A73E8, #5B9EF0);
 
   /* ── Form elements ──────────────────────────────────────────────────────── */
-  --form-bg:               #FDFCF9;
+  --form-bg:               #F9F9F7;
   --form-border:           rgba(0, 0, 0, 0.12);
   --form-text:             #374B5F;
   --form-placeholder:      #9DB4C6;
