@@ -1096,12 +1096,15 @@ function PendingSessionNotesPanel({ count, sessions, onSessionClick }: {
   )
 }
 
-function CancellationRequestsPanel({ sessions, onDone, onSessionClick }: {
+function CancellationRequestsPanel({ sessions: unsorted, onDone, onSessionClick }: {
   sessions: TherapySessionResponse[]
   onDone: () => void
   /** Opens the session the request is about, so the approver can see its details first. */
   onSessionClick?: (s: TherapySessionResponse) => void
 }) {
+  // Latest session first.
+  const sessions = [...unsorted].sort((a, b) =>
+    `${b.sessionDate}T${b.startTime}`.localeCompare(`${a.sessionDate}T${a.startTime}`))
   const qc = useQueryClient()
   const { toast } = useToast()
   const [showAll, setShowAll] = useState(false)
