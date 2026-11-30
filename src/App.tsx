@@ -29,6 +29,7 @@ import MembersPage from './pages/members/MembersPage'
 import MemberProfilePage from './pages/members/MemberProfilePage'
 import AnalyticsPage from './pages/analytics/AnalyticsPage'
 import TherapistActivityPage from './pages/TherapistActivityPage'
+import ParentParticipationPage from './pages/ParentParticipationPage'
 import ActivitiesPage from './pages/activities/ActivitiesPage'
 import ResourcesPage from './pages/resources/ResourcesPage'
 import HomePlanActivitiesPage from './pages/patients/HomePlanActivitiesPage'
@@ -98,6 +99,7 @@ function AppRoutes() {
         <Route path="/members/:id"        element={<MemberProfilePage />} />
         <Route path={ROUTES.analytics}    element={<AnalyticsPage />} />
         <Route path={ROUTES.therapistActivity} element={<TherapistActivityPage />} />
+        <Route path={ROUTES.parentParticipation} element={<ParentParticipationPage />} />
         <Route path={ROUTES.activities}     element={<ActivitiesPage />} />
         <Route path={ROUTES.resources}      element={<ResourcesPage />} />
         <Route path={ROUTES.homePlanActivities} element={<HomePlanActivitiesPage />} />

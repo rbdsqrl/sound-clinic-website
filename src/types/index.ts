@@ -2750,3 +2750,32 @@ export interface TherapistActivityResponse {
   mediaCount: number
   mediaByChild: ChildMedia[]
 }
+
+// ── Parent Participation (Business Owner) ───────────────────────────────────────
+
+export interface ParentParticipationTotals {
+  activeCases: number
+  casesWithParentActivity: number
+  activitiesAssigned: number
+  activitiesCompleted: number
+  parentActivityLogs: number
+  mediaShared: number
+  sessionFeedback: number
+}
+
+export interface ParentParticipationRow {
+  patientId: string
+  patientName: string
+  parentNames: string[]
+  activitiesAssigned: number
+  activitiesCompleted: number
+  parentActivityLogs: number
+  mediaShared: number
+  sessionFeedback: number
+  lastParentActivityAt: string | null
+}
+
+export interface ParentParticipationResponse {
+  totals: ParentParticipationTotals
+  rows: ParentParticipationRow[]
+}

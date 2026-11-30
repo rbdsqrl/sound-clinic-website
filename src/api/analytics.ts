@@ -2,7 +2,7 @@ import client from './client'
 import type {
   ActivityProgressResponse, AnalyticsBucket, AnalyticsTotals, ApiResponse, CaseloadResponse,
   CaseSummaryResponse, CaseTrendResponse, EvidenceAnalyticsResponse, EvidenceMonthlyResponse, EvidenceByChildResponse, DomainSeries, EngagementOverviewResponse, FrequencyResponse, Granularity,
-  IEPGoalDomain, MemberSummaryResponse, OrgSnapshotResponse, ScheduleResponse, SuccessCriteriaResponse,
+  IEPGoalDomain, MemberSummaryResponse, ParentParticipationResponse, OrgSnapshotResponse, ScheduleResponse, SuccessCriteriaResponse,
   TimeSeriesResponse, TrendPoint,
 } from '../types'
 
@@ -98,6 +98,12 @@ export const analyticsApi = {
     client
       .get<ApiResponse<EngagementOverviewResponse>>('/analytics/engagement-overview', { params: { from, to } })
       .then(r => ({ ...r.data.data, avgSessionDurationMinutes: num(r.data.data.avgSessionDurationMinutes) })),
+
+  /** Business Owner — per-case parent participation (home-plan completion, parent logs, media, feedback). */
+  parentParticipation: (from: string, to: string) =>
+    client
+      .get<ApiResponse<ParentParticipationResponse>>('/analytics/parent-participation', { params: { from, to } })
+      .then(r => r.data.data),
 
   /** Session count per day in the window — powers the calendar heatmap. */
   sessionHeatmap: (from: string, to: string) =>

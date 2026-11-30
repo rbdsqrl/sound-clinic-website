@@ -27,6 +27,7 @@ export const ROUTES = {
   member:             (id: string) => `/members/${id}`,
   analytics:          '/analytics',
   therapistActivity:  '/therapist-activity',
+  parentParticipation: '/parent-participation',
   activities:         '/activities',
   activity:           (id: string) => `/activities/${id}`,
   resources:          '/resources',
