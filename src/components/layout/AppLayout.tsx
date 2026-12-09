@@ -7,6 +7,7 @@ import { useInquiryBadge } from '../../hooks/useInquiryBadge'
 import { useCalendarBadge } from '../../hooks/useCalendarBadge'
 import { PullToRefresh } from '../shared/PullToRefresh'
 import { ConnectionBanner } from './ConnectionBanner'
+import { NotificationPrompt } from './NotificationPrompt'
 
 export default function AppLayout() {
   const [sidebarOpen, setSidebarOpen]   = useState(false)
@@ -78,6 +79,7 @@ export default function AppLayout() {
         </header>
 
         <ConnectionBanner />
+        <NotificationPrompt />
 
         {/* Page content */}
         <PullToRefresh>
