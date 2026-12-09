@@ -1,5 +1,5 @@
 import client from './client'
-import type { ApiResponse, AttendanceEditEntry, AttendanceResponse, CheckInRequest, EditAttendanceTimesRequest, CheckOutRequest, EnrollFaceRequest, GeoCheckResponse, VerifyAttendanceRequest } from '../types'
+import type { ApiResponse, AttendanceEditEntry, AttendanceResponse, CheckInRequest, EditAttendanceTimesRequest, CheckOutRequest, EnrollFaceRequest, FaceCheckResponse, GeoCheckResponse, VerifyAttendanceRequest } from '../types'
 
 export const attendanceApi = {
   checkIn: (data: CheckInRequest) =>
@@ -8,6 +8,10 @@ export const attendanceApi = {
   /** Live distance/verified preview against the check-in reference — no attendance record is touched. */
   geoCheck: (params: { clinicId?: string; atOrganisation?: boolean; latitude: number; longitude: number }) =>
     client.get<ApiResponse<GeoCheckResponse>>('/attendance/geo-check', { params }).then(r => r.data.data),
+
+  /** Does this captured face match the enrolled one? Shown live before check-in — nothing is recorded. */
+  faceCheck: (data: { faceDescriptor: number[] }) =>
+    client.post<ApiResponse<FaceCheckResponse>>('/attendance/face-check', data).then(r => r.data.data),
 
   checkOut: (data: CheckOutRequest) =>
     client.post<ApiResponse<AttendanceResponse>>('/attendance/check-out', data).then(r => r.data.data),

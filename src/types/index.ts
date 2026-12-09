@@ -1669,6 +1669,14 @@ export interface VerifyAttendanceRequest {
 /** Live "how far am I" preview computed right after the browser reports a location —
  *  before an actual check-in/verify is submitted. `referenceType` is CLINIC for most
  *  roles, ORGANISATION for a Business Owner (verified against the org's own address). */
+/** Whether a captured face matches the enrolled one — a preview before check-in; nothing is recorded. */
+export interface FaceCheckResponse {
+  matched: boolean
+  enrolled: boolean
+  /** Distance to the closest enrolled sample (smaller = closer); absent when there was nothing to compare. */
+  distance?: number | null
+}
+
 export interface GeoCheckResponse {
   verified: boolean
   /** Null when the reference location has no latitude/longitude configured. */

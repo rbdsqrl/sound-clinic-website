@@ -163,15 +163,15 @@ export function CameraView({
             </div>
           )}
 
-          {/* Verify: face not recognised */}
-          {mode === 'verify' && faceMatchStatus === 'no-match' && (
+          {/* Face not recognised — shown as soon as the capture is checked, before check-in */}
+          {(mode === 'verify' || mode === 'checkin') && faceMatchStatus === 'no-match' && (
             <div
               className="flex items-start gap-2 rounded-xl px-3 py-2.5 text-sm"
               style={{ background: dangerAlpha(0.08), border: `1px solid ${dangerAlpha(0.2)}` }}
             >
               <AlertTriangle size={14} style={{ color: colors.status.error, flexShrink: 0, marginTop: 1 }} />
               <span style={{ color: colors.text.primary }}>
-                Face not recognised. Face a window or lamp (not behind you), hold the phone at eye level, then tap <em>Verify Now</em> again.
+                Face not recognised yet. Face a window or lamp (not behind you), hold the phone at eye level and keep still — it re-checks automatically.
               </span>
             </div>
           )}

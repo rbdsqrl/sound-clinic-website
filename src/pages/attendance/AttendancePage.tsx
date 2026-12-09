@@ -71,16 +71,17 @@ function GeoCheckStatus({ geoCheck, loading }: { geoCheck?: GeoCheckResponse; lo
   )
 }
 
-function ReadinessPill({ ok, icon, label }: { ok: boolean; icon: React.ReactNode; label: string }) {
+/** ok = ready (green tick), bad = captured but failed (red cross), neither = still waiting (grey). */
+function ReadinessPill({ ok, bad = false, icon, label }: { ok: boolean; bad?: boolean; icon: React.ReactNode; label: string }) {
   return (
     <span
       className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium"
       style={{
-        background: ok ? successAlpha(0.1) : `${colors.text.dim}18`,
-        color: ok ? colors.status.success : colors.text.muted,
+        background: bad ? dangerAlpha(0.1) : ok ? successAlpha(0.1) : `${colors.text.dim}18`,
+        color: bad ? colors.status.error : ok ? colors.status.success : colors.text.muted,
       }}
     >
-      {ok ? <CheckCircle size={11} /> : icon}
+      {bad ? <XCircle size={11} /> : ok ? <CheckCircle size={11} /> : icon}
       {label}
     </span>
   )
@@ -297,6 +298,44 @@ export default function AttendancePage({ asTab = false }: { asTab?: boolean }) {
     showVerifyForm && cameraActive && modelsLoaded,
     videoRef,
   )
+
+  // ── Live face-match preview ───────────────────────────────────────────────────
+  // As soon as a face is captured, ask the server whether it matches the enrolled one and show the answer right away,
+  // instead of only finding out after Check In is pressed. Separate from faceMatchStatus, which tracks the real check-in.
+  const [facePreview, setFacePreview] = useState<FaceMatchStatus>('idle')
+  const previewDescriptor = enrollMode ? null
+    : showVerifyForm ? verifyScan.descriptor
+    : (!checkedIn && faceEnrolled ? checkInScan.descriptor : null)
+  const previewDescRef  = useRef<number[] | null>(null)
+  const previewBusy     = useRef(false)
+  const previewLastAt   = useRef(0)
+  previewDescRef.current = previewDescriptor
+
+  useEffect(() => {
+    if (!previewDescriptor) { setFacePreview('idle'); return }          // face left the frame — start over
+    if (facePreview === 'matched' || previewBusy.current) return          // matched: nothing more to ask
+    // The scan keeps refining its averaged face, so retry a mismatch with the newest one, at most about once a second.
+    const wait = Math.max(0, 1200 - (Date.now() - previewLastAt.current))
+    const t = setTimeout(async () => {
+      const d = previewDescRef.current
+      if (!d || previewBusy.current) return
+      previewBusy.current = true
+      setFacePreview(prev => (prev === 'no-match' ? prev : 'checking'))   // don't flicker a shown mismatch while re-checking
+      try {
+        const r = await attendanceApi.faceCheck({ faceDescriptor: d })
+        setFacePreview(r.matched ? 'matched' : 'no-match')
+      } catch {
+        setFacePreview('idle')                                             // preview is a convenience; Check In still decides
+      } finally {
+        previewLastAt.current = Date.now()
+        previewBusy.current = false
+      }
+    }, wait)
+    return () => clearTimeout(t)
+  }, [previewDescriptor, facePreview])
+
+  // What the camera shows: the real check-in result when there is one, otherwise the live preview.
+  const cameraMatchStatus: FaceMatchStatus = faceMatchStatus !== 'idle' ? faceMatchStatus : facePreview
 
   // Reset faceMatchStatus when a face is re-detected after a failed match
   useEffect(() => {
@@ -526,7 +565,7 @@ export default function AttendancePage({ asTab = false }: { asTab?: boolean }) {
               hasCaptured={!!verifyScan.descriptor}
               hint={verifyScan.hint}
               progress={verifyScan.progress}
-              faceMatchStatus={faceMatchStatus}
+              faceMatchStatus={cameraMatchStatus}
               cameraActive={cameraActive}
               modelsLoading={modelsLoading}
               videoRef={setVideoRef}
@@ -641,7 +680,7 @@ export default function AttendancePage({ asTab = false }: { asTab?: boolean }) {
                 hasCaptured={enrollMode ? enrollScan.scanStatus === 'detected' : !!checkInScan.descriptor}
                 hint={enrollMode ? enrollScan.hint : checkInScan.hint}
                 progress={enrollMode ? enrollScan.progress : checkInScan.progress}
-                faceMatchStatus={faceMatchStatus}
+                faceMatchStatus={enrollMode ? faceMatchStatus : cameraMatchStatus}
                 cameraActive={cameraActive}
                 modelsLoading={modelsLoading}
                 videoRef={setVideoRef}
@@ -715,8 +754,22 @@ export default function AttendancePage({ asTab = false }: { asTab?: boolean }) {
               ) : (
                 <div className="space-y-3">
                   <div className="flex gap-2">
-                    <ReadinessPill ok={geoStatus === 'ok'} icon={<MapPin size={11} />} label="Location" />
-                    <ReadinessPill ok={!!checkInScan.descriptor} icon={<Camera size={11} />} label="Face" />
+                    <ReadinessPill
+                      ok={geoStatus === 'ok' && geoCheck?.verified !== false}
+                      bad={geoStatus === 'ok' && !!geoCheck && geoCheck.distanceMeters != null && !geoCheck.verified}
+                      icon={<MapPin size={11} />}
+                      label={geoStatus === 'ok' && geoCheck && geoCheck.distanceMeters != null && !geoCheck.verified
+                        ? `Outside range · ${formatDistance(geoCheck.distanceMeters)} away`
+                        : 'Location'}
+                    />
+                    <ReadinessPill
+                      ok={facePreview === 'matched'}
+                      bad={facePreview === 'no-match'}
+                      icon={<Camera size={11} />}
+                      label={facePreview === 'matched' ? 'Face matched'
+                        : facePreview === 'no-match' ? 'Face not recognised'
+                        : checkInScan.descriptor ? 'Matching face…' : 'Face'}
+                    />
                   </div>
                   <Button
                     onClick={() => { setFaceMatchStatus('checking'); checkInMut.mutate(false) }}
