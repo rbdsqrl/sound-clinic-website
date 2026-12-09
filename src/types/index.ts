@@ -1564,6 +1564,8 @@ export interface AttendanceResponse {
   /** Where the employee was when they checked in — null when location wasn't available. */
   checkInLatitude: number | null
   checkInLongitude: number | null
+  /** Metres from the check-in point to the clinic (or organisation) it was made at — null when either has no coordinates. */
+  checkInDistanceMeters: number | null
   /** True once the Business Owner has corrected this record's login / logout time by hand. */
   manuallyEdited: boolean
 }

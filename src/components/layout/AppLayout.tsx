@@ -8,6 +8,7 @@ import { useCalendarBadge } from '../../hooks/useCalendarBadge'
 import { PullToRefresh } from '../shared/PullToRefresh'
 import { ConnectionBanner } from './ConnectionBanner'
 import { NotificationPrompt } from './NotificationPrompt'
+import { PushProvider } from '../../contexts/PushContext'
 
 export default function AppLayout() {
   const [sidebarOpen, setSidebarOpen]   = useState(false)
@@ -19,6 +20,7 @@ export default function AppLayout() {
   const totalBadge    = inquiryBadge + calendarBadge
 
   return (
+    <PushProvider>
     <div className="flex h-screen overflow-hidden" style={{ background: surface.app }}>
 
       {/* Mobile overlay backdrop */}
@@ -89,5 +91,6 @@ export default function AppLayout() {
         </PullToRefresh>
       </div>
     </div>
+    </PushProvider>
   )
 }

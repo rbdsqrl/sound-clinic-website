@@ -83,11 +83,18 @@ interface EmployeeStats {
   avgHours: number | null
 }
 
+/** "120 m" / "3.4 km" — how far the check-in was from the clinic. */
+const formatDistance = (meters: number) =>
+  meters < 1000 ? `${Math.round(meters)} m` : `${(meters / 1000).toFixed(1)} km`
+
 /**
- * Where the employee was when they checked in — the coordinates, linking to the spot on a map. When the check-in fell
- * outside the geo-fence it is flagged in the warning colour, since that is when the coordinates are worth a look.
+ * How far from the clinic (or organisation) the employee was when they checked in; hovering shows the raw coordinates
+ * and the link opens the spot on a map. When the check-in fell outside the geo-fence it is flagged in the warning colour.
+ * Falls back to the coordinates when the place has no location configured to measure against.
  */
-function CheckInLocation({ lat, lon, mismatch = false }: { lat: number | null; lon: number | null; mismatch?: boolean }) {
+function CheckInLocation({ lat, lon, distanceMeters, place, mismatch = false }: {
+  lat: number | null; lon: number | null; distanceMeters?: number | null; place?: string; mismatch?: boolean
+}) {
   if (lat == null || lon == null) {
     return (
       <span className="flex items-center gap-1" style={{ color: mismatch ? colors.status.warning : colors.text.dim }}>
@@ -95,6 +102,10 @@ function CheckInLocation({ lat, lon, mismatch = false }: { lat: number | null; l
       </span>
     )
   }
+  const coords = `${lat.toFixed(5)}, ${lon.toFixed(5)}`
+  const label = distanceMeters != null
+    ? `${formatDistance(distanceMeters)} from ${place || 'the clinic'}`
+    : coords
   return (
     <a
       href={`https://www.google.com/maps?q=${lat},${lon}`}
@@ -102,9 +113,9 @@ function CheckInLocation({ lat, lon, mismatch = false }: { lat: number | null; l
       rel="noopener noreferrer"
       className={`flex items-center gap-1 transition-colors ${mismatch ? 'font-semibold' : ''}`}
       style={{ color: mismatch ? colors.status.warning : colors.accent }}
-      title="Open the check-in location on a map"
+      title={`Check-in location: ${coords} — click to open on a map`}
     >
-      <MapPin size={12} /> {mismatch ? 'Outside geo-fence · ' : ''}{lat.toFixed(5)}, {lon.toFixed(5)}
+      <MapPin size={12} /> {mismatch ? 'Outside geo-fence · ' : ''}{label}
     </a>
   )
 }
@@ -504,7 +515,7 @@ function EmployeeDetailPanel({ stats, from, to, clinicName, weeklyOffSet, holida
                         <Building2 size={12} style={{ color: colors.text.dim }} /> {r.clinicName || '—'}
                       </span>
                     )}
-                    <CheckInLocation lat={r.checkInLatitude} lon={r.checkInLongitude} mismatch={!!r.checkInTime && !r.geoVerified} />
+                    <CheckInLocation lat={r.checkInLatitude} lon={r.checkInLongitude} distanceMeters={r.checkInDistanceMeters} place={r.clinicName} mismatch={!!r.checkInTime && !r.geoVerified} />
                   </div>
                 </div>
               ))}
@@ -925,7 +936,7 @@ export default function AttendanceManagementPage({ asTab = false }: { asTab?: bo
                   <p className="text-xs mt-0.5" style={{ color: colors.text.muted }}>
                     {r.clinicName} · {new Date(r.attendanceDate).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })} · {formatTime(r.checkInTime)}
                   </p>
-                  <div className="text-xs mt-1"><CheckInLocation lat={r.checkInLatitude} lon={r.checkInLongitude} mismatch={!r.geoVerified} /></div>
+                  <div className="text-xs mt-1"><CheckInLocation lat={r.checkInLatitude} lon={r.checkInLongitude} distanceMeters={r.checkInDistanceMeters} place={r.clinicName} mismatch={!r.geoVerified} /></div>
                 </div>
                 <div className="flex gap-2 flex-shrink-0">
                   <Button

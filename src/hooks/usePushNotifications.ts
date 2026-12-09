@@ -3,6 +3,7 @@ import { Capacitor } from '@capacitor/core'
 import { pushApi } from '../api/push'
 
 export type PushState =
+  | 'checking'      // working out whether this device is already registered — show nothing yet
   | 'unsupported'   // browser can't do web push (or it's the native app shell)
   | 'unavailable'   // server has no push keys configured
   | 'denied'        // the user blocked notifications in the browser
@@ -14,6 +15,10 @@ function urlBase64ToArrayBuffer(b64: string): ArrayBuffer {
   const raw = atob(padded)
   return Uint8Array.from(raw, c => c.charCodeAt(0)).buffer as ArrayBuffer
 }
+
+const OPT_OUT_KEY = 'push-opted-out'
+const optedOut = () => { try { return localStorage.getItem(OPT_OUT_KEY) === '1' } catch { return false } }
+const setOptedOut = (v: boolean) => { try { v ? localStorage.setItem(OPT_OUT_KEY, '1') : localStorage.removeItem(OPT_OUT_KEY) } catch { /* ignore */ } }
 
 const supported = () =>
   !Capacitor.isNativePlatform() &&
@@ -34,8 +39,9 @@ async function register(publicKey: string) {
 
 /** Browser / mobile-browser notifications for task and inquiry reminders. Call once the user is signed in. */
 export function usePushNotifications(enabled: boolean) {
-  const [state, setState] = useState<PushState>(supported() ? 'off' : 'unsupported')
+  const [state, setState] = useState<PushState>(supported() ? 'checking' : 'unsupported')
   const [publicKey, setPublicKey] = useState('')
+  const [error, setError] = useState('')
 
   useEffect(() => {
     if (!enabled || !supported()) return
@@ -47,21 +53,36 @@ export function usePushNotifications(enabled: boolean) {
         if (!cfg.enabled) return setState('unavailable')
         setPublicKey(cfg.publicKey)
         if (Notification.permission === 'denied') return setState('denied')
-        if (Notification.permission === 'granted') {
-          await register(cfg.publicKey)   // already allowed — keep this device registered silently
-          if (!cancelled) setState('on')
-        }
-      } catch { /* leave as 'off' — reminders still arrive by email */ }
+        if (Notification.permission === 'default') return setState('off')   // only now is there something to ask
+        if (optedOut()) return setState('off')   // the user turned it off here; permission stays granted but we don't re-register
+        // Already allowed on this device: it counts as on, whether or not re-registering succeeds this time.
+        setState('on')
+        await register(cfg.publicKey)   // keep this device linked to whoever is signed in, silently
+      } catch { if (!cancelled && Notification.permission === 'default') setState('off') }
     })()
     return () => { cancelled = true }
   }, [enabled])
 
   const enable = useCallback(async () => {
-    if (!supported() || !publicKey) return
-    const permission = await Notification.requestPermission()
-    if (permission !== 'granted') return setState(permission === 'denied' ? 'denied' : 'off')
-    await register(publicKey)
-    setState('on')
+    setError('')
+    if (!supported()) return setError("This browser doesn't support notifications.")
+    if (!publicKey) return setError('Notifications are still loading — try again in a moment.')
+    try {
+      const permission = await Notification.requestPermission()
+      if (permission === 'denied') {
+        setState('denied')
+        return setError('Notifications are blocked for this site — allow them from the lock icon in the address bar, then try again.')
+      }
+      if (permission !== 'granted') {
+        return setError('Permission was not granted. Click Turn on again and choose Allow (check the address bar if no prompt appeared).')
+      }
+      await register(publicKey)
+      setOptedOut(false)
+      setState('on')
+    } catch (e) {
+      const msg = e instanceof Error ? `${e.name}: ${e.message}` : String(e)
+      setError(`Could not turn on notifications (${msg}).`)
+    }
   }, [publicKey])
 
   const disable = useCallback(async () => {
@@ -71,8 +92,9 @@ export function usePushNotifications(enabled: boolean) {
       await pushApi.unsubscribe(sub.endpoint).catch(() => {})
       await sub.unsubscribe()
     }
+    setOptedOut(true)
     setState('off')
   }, [])
 
-  return { state, enable, disable }
+  return { state, error, enable, disable }
 }
