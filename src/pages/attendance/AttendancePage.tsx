@@ -12,7 +12,8 @@ import { Card } from '../../components/ui/Card'
 import { PageLoader } from '../../components/ui/Spinner'
 import { useToast } from '../../hooks/useToast'
 import { useFaceScan } from '../../hooks/useFaceScan'
-import type { FaceMatchStatus } from '../../hooks/useFaceScan'
+import type { FaceMatchStatus, FaceEngine } from '../../hooks/useFaceScan'
+import { loadSface } from '../../lib/sface'
 import { getApiError } from '../../lib/apiError'
 import { formatTime, formatDateStr } from '../../lib/format'
 import { colors, successAlpha, dangerAlpha, warningAlpha } from '../../theme'
@@ -20,6 +21,7 @@ import { CameraView } from './CameraView'
 import type { AttendanceResponse, GeoCheckResponse } from '../../types'
 
 const MODELS_PATH = '/models'
+const ENGINE_LABEL: Record<FaceEngine, string> = { dlib: 'Face engine: original', sface: 'Face engine: SFace' }
 
 type VerifyBadgeProps = { ok: boolean; label: string }
 function VerifyBadge({ ok, label }: VerifyBadgeProps) {
@@ -101,7 +103,8 @@ export default function AttendancePage({ asTab = false }: { asTab?: boolean }) {
 
   const [selectedClinicId, setSelectedClinicId] = useState('')
   const [cameraActive, setCameraActive]         = useState(false)
-  const [modelsLoaded, setModelsLoaded]         = useState(false)
+  // Which recognition models have finished loading. The shared face finder is loaded with either.
+  const [loadedEngines, setLoadedEngines]       = useState<Record<FaceEngine, boolean>>({ dlib: false, sface: false })
   const [modelsLoading, setModelsLoading]       = useState(false)
   const [geoStatus, setGeoStatus]               = useState<'idle' | 'loading' | 'ok' | 'denied' | 'permission-denied'>('idle')
   const [location, setLocation]                 = useState<{ lat: number; lon: number } | null>(null)
@@ -113,6 +116,12 @@ export default function AttendancePage({ asTab = false }: { asTab?: boolean }) {
   const [showForceCheckIn, setShowForceCheckIn] = useState(false)
 
   const faceEnrolled = user?.faceEnrolled ?? false
+  // Check-in reads a face with the same model the person registered with (everyone registered so far used dlib). A new
+  // registration uses SFace, the more accurate model; add ?face=dlib to the address to register with the original one instead.
+  const userEngine: FaceEngine = user?.faceModel === 'sface' ? 'sface' : 'dlib'
+  const enrollEngine: FaceEngine = new URLSearchParams(window.location.search).get('face') === 'dlib' ? 'dlib' : 'sface'
+  const activeEngine: FaceEngine = enrollMode ? enrollEngine : userEngine
+  const modelsLoaded = loadedEngines[activeEngine]
 
   useEffect(() => { refreshUser() }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -161,16 +170,17 @@ export default function AttendancePage({ asTab = false }: { asTab?: boolean }) {
 
   // ── Face-api models ───────────────────────────────────────────────────────────
 
-  const loadModels = useCallback(async () => {
-    if (modelsLoaded) return
+  const loadModels = useCallback(async (engine: FaceEngine) => {
+    if (loadedEngines[engine]) return
     if (modelsLoadPromise.current) return modelsLoadPromise.current
     setModelsLoading(true)
     modelsLoadPromise.current = Promise.all([
+      // The face finder and landmarks are shared; only the model that reads the face differs.
       faceapi.nets.ssdMobilenetv1.loadFromUri(MODELS_PATH),
       faceapi.nets.faceLandmark68Net.loadFromUri(MODELS_PATH),
-      faceapi.nets.faceRecognitionNet.loadFromUri(MODELS_PATH),
+      engine === 'sface' ? loadSface() : faceapi.nets.faceRecognitionNet.loadFromUri(MODELS_PATH),
     ]).then(() => {
-      setModelsLoaded(true)
+      setLoadedEngines(prev => ({ ...prev, [engine]: true }))
     }).catch(() => {
       toast('Face recognition models could not be loaded', 'error')
     }).finally(() => {
@@ -178,7 +188,7 @@ export default function AttendancePage({ asTab = false }: { asTab?: boolean }) {
       modelsLoadPromise.current = null
     })
     return modelsLoadPromise.current
-  }, [modelsLoaded, toast])
+  }, [loadedEngines, toast])
 
   // ── Geolocation ───────────────────────────────────────────────────────────────
 
@@ -207,7 +217,7 @@ export default function AttendancePage({ asTab = false }: { asTab?: boolean }) {
     setFaceMatchStatus('idle')
     try {
       // Start the ~12 MB model download straight away, alongside the camera permission prompt, instead of after it.
-      const modelsReady = loadModels()
+      const modelsReady = loadModels(activeEngine)
       // A modest resolution is all face recognition needs; full-HD frames only make a phone slower.
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24, max: 30 } },
@@ -218,7 +228,7 @@ export default function AttendancePage({ asTab = false }: { asTab?: boolean }) {
     } catch {
       toast('Camera access denied', 'error')
     }
-  }, [loadModels, toast])
+  }, [loadModels, activeEngine, toast])
 
   const stopCamera = useCallback(() => {
     streamRef.current?.getTracks().forEach(t => t.stop())
@@ -288,15 +298,17 @@ export default function AttendancePage({ asTab = false }: { asTab?: boolean }) {
   const checkInScan = useFaceScan(
     cameraActive && faceEnrolled && !enrollMode && modelsLoaded && !checkedIn,
     videoRef,
+    { engine: userEngine },
   )
   const enrollScan = useFaceScan(
     enrollMode && cameraActive && modelsLoaded,
     videoRef,
-    { oneShot: true },
+    { oneShot: true, engine: enrollEngine },
   )
   const verifyScan = useFaceScan(
     showVerifyForm && cameraActive && modelsLoaded,
     videoRef,
+    { engine: userEngine },
   )
 
   // ── Live face-match preview ───────────────────────────────────────────────────
@@ -322,7 +334,7 @@ export default function AttendancePage({ asTab = false }: { asTab?: boolean }) {
       previewBusy.current = true
       setFacePreview(prev => (prev === 'no-match' ? prev : 'checking'))   // don't flicker a shown mismatch while re-checking
       try {
-        const r = await attendanceApi.faceCheck({ faceDescriptor: d })
+        const r = await attendanceApi.faceCheck({ faceDescriptor: d, faceModel: userEngine })
         setFacePreview(r.matched ? 'matched' : 'no-match')
       } catch {
         setFacePreview('idle')                                             // preview is a convenience; Check In still decides
@@ -356,6 +368,7 @@ export default function AttendancePage({ asTab = false }: { asTab?: boolean }) {
         latitude: location!.lat,
         longitude: location!.lon,
         faceDescriptor: checkInScan.descriptor,
+        faceModel: userEngine,
         forceCheckIn: force,
       })
     },
@@ -402,6 +415,7 @@ export default function AttendancePage({ asTab = false }: { asTab?: boolean }) {
       latitude: location?.lat,
       longitude: location?.lon,
       faceDescriptor: verifyScan.descriptor ?? undefined,
+      faceModel: userEngine,
     }),
     onSuccess: (data: AttendanceResponse) => {
       qc.setQueryData(['attendance', 'today'], data)
@@ -428,7 +442,7 @@ export default function AttendancePage({ asTab = false }: { asTab?: boolean }) {
   const enrollMut = useMutation({
     mutationFn: async () => {
       if (enrollScan.descriptors.length === 0) throw new Error('No face detected')
-      return attendanceApi.enrollFace({ faceDescriptors: enrollScan.descriptors })
+      return attendanceApi.enrollFace({ faceDescriptors: enrollScan.descriptors, faceModel: enrollEngine })
     },
     onSuccess: async () => {
       toast('Face registered successfully', 'success')
@@ -563,6 +577,7 @@ export default function AttendancePage({ asTab = false }: { asTab?: boolean }) {
               mode="verify"
               scanStatus={verifyScan.scanStatus}
               hasCaptured={!!verifyScan.descriptor}
+              engineLabel={ENGINE_LABEL[userEngine]}
               hint={verifyScan.hint}
               progress={verifyScan.progress}
               faceMatchStatus={cameraMatchStatus}
@@ -678,6 +693,7 @@ export default function AttendancePage({ asTab = false }: { asTab?: boolean }) {
                 mode={enrollMode ? 'enroll' : 'checkin'}
                 scanStatus={enrollMode ? enrollScan.scanStatus : checkInScan.scanStatus}
                 hasCaptured={enrollMode ? enrollScan.scanStatus === 'detected' : !!checkInScan.descriptor}
+                engineLabel={ENGINE_LABEL[activeEngine]}
                 hint={enrollMode ? enrollScan.hint : checkInScan.hint}
                 progress={enrollMode ? enrollScan.progress : checkInScan.progress}
                 faceMatchStatus={enrollMode ? faceMatchStatus : cameraMatchStatus}

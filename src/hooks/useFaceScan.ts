@@ -1,5 +1,9 @@
 import { useRef, useState, useCallback, useEffect } from 'react'
 import * as faceapi from 'face-api.js'
+import { fivePoints, sfaceEmbedding } from '../lib/sface'
+
+/** Which model turns a face into numbers: the original face-api.js (dlib) net, or SFace. A person's face is only comparable with the same model. */
+export type FaceEngine = 'dlib' | 'sface'
 
 export type ScanStatus = 'idle' | 'scanning' | 'detected'
 export type FaceMatchStatus = 'idle' | 'checking' | 'matched' | 'no-match'
@@ -9,6 +13,8 @@ interface Options {
   oneShot?: boolean
   /** Good frames to collect; the descriptor is their average. Default 5 for oneShot, else 3. */
   samples?: number
+  /** Which model reads the face. Default dlib. */
+  engine?: FaceEngine
 }
 
 // What counts as a usable frame. A blurry, tiny or sideways face gives a poor descriptor, and that — not the matching
@@ -38,6 +44,7 @@ export function useFaceScan(
   options: Options = {},
 ) {
   const oneShotOpt = options.oneShot ?? false
+  const engine: FaceEngine = options.engine ?? 'dlib'
   const target = options.samples ?? (oneShotOpt ? 5 : 3)
   const stopLoop = useRef<(() => void) | null>(null)
 
@@ -110,8 +117,13 @@ export function useFaceScan(
             else if (yaw > MAX_YAW) setHint('Look straight at the camera')
             else if (Date.now() - lastGoodAt >= spacing) {
               setHint(oneShotOpt ? 'Hold still — turn your head very slightly between captures' : 'Hold still…')
-              const [crop] = await faceapi.extractFaces(video, [det.alignedRect])
-              const d = Array.from(await faceapi.computeFaceDescriptor(crop) as Float32Array)
+              let d: number[]
+              if (engine === 'sface') {
+                d = await sfaceEmbedding(video, fivePoints(lm.positions))
+              } else {
+                const [crop] = await faceapi.extractFaces(video, [det.alignedRect])
+                d = Array.from(await faceapi.computeFaceDescriptor(crop) as Float32Array)
+              }
               if (cancelled) return
               lastGoodAt = Date.now()
               ring = [...ring, d].slice(-target)
@@ -134,7 +146,7 @@ export function useFaceScan(
     timer = setTimeout(tick, 0)
 
     return () => stop()
-  }, [active, stop]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [active, stop, engine]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return { scanStatus, descriptor, descriptors, hint, progress, stop }
 }

@@ -170,6 +170,8 @@ export interface UserResponse {
   additionalRoles: Role[]
   isActive: boolean
   faceEnrolled: boolean
+  /** The model the enrolled face was made with; absent when none is enrolled. */
+  faceModel?: FaceModel | null
   createdAt: string
 }
 
@@ -197,6 +199,7 @@ export interface StaffMemberResponse {
   additionalRoles: Role[]
   isActive: boolean
   faceEnrolled: boolean
+  faceModel?: FaceModel | null
   caseCount: number
   createdAt: string
 }
@@ -1646,6 +1649,8 @@ export interface CheckInRequest {
   latitude?: number
   longitude?: number
   faceDescriptor?: number[]
+  /** Which model produced `faceDescriptor` — must match how the person registered. */
+  faceModel?: FaceModel
   forceCheckIn?: boolean
 }
 
@@ -1658,13 +1663,18 @@ export interface CheckOutRequest {
 export interface EnrollFaceRequest {
   /** Several samples of the face captured over a few seconds — matching uses the closest of them. */
   faceDescriptors: number[][]
+  faceModel?: FaceModel
 }
 
 export interface VerifyAttendanceRequest {
   latitude?: number
   longitude?: number
   faceDescriptor?: number[]
+  faceModel?: FaceModel
 }
+
+/** The model that turned a face into numbers. dlib = the original face-api.js net; sface = OpenCV's SFace. */
+export type FaceModel = 'dlib' | 'sface'
 
 /** Live "how far am I" preview computed right after the browser reports a location —
  *  before an actual check-in/verify is submitted. `referenceType` is CLINIC for most

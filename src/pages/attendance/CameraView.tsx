@@ -8,6 +8,8 @@ interface CameraViewProps {
   mode: 'enroll' | 'checkin' | 'verify'
   scanStatus: ScanStatus
   hasCaptured: boolean
+  /** Which recognition model is reading the face — shown so two models can be compared on the same people. */
+  engineLabel?: string
   /** Live guidance from the scan — "Move a little closer", "Look straight at the camera"… */
   hint?: string
   /** Good frames collected so far out of the number needed. */
@@ -69,6 +71,7 @@ export function CameraView({
   mode,
   scanStatus,
   hasCaptured,
+  engineLabel,
   hint,
   progress,
   faceMatchStatus,
@@ -96,6 +99,7 @@ export function CameraView({
     <div>
       <p className="text-xs font-medium mb-2 uppercase tracking-wider" style={{ color: colors.text.dim }}>
         {isEnroll ? 'Fit your face inside the outline' : 'Face verification'}
+        {engineLabel && <span className="normal-case tracking-normal ml-2 opacity-70">· {engineLabel}</span>}
       </p>
       {!cameraActive ? (
         <Button variant="secondary" onClick={onOpenCamera} loading={modelsLoading}>
