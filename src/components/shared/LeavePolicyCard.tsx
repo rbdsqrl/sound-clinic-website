@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Plus, Pencil, Users } from 'lucide-react'
+import { Plus, Pencil, Users, Trash2 } from 'lucide-react'
 import { leavePolicyApi } from '../../api/leavePolicy'
 import { Card, CardHeader } from '../ui/Card'
 import { Input } from '../ui/Input'
@@ -8,10 +8,11 @@ import { Select } from '../ui/Select'
 import { Button } from '../ui/Button'
 import { Modal } from '../ui/Modal'
 import { Badge, roleLabel } from '../ui/Badge'
+import { VALIDITY_LABEL } from '../../lib/leaveBalance'
 import { useToast } from '../../hooks/useToast'
 import { getApiError } from '../../lib/apiError'
 import { colors, border } from '../../theme'
-import type { LeaveCategory, LeaveRoleRule } from '../../types'
+import type { LeaveCategory, LeaveRoleRule, LeaveValidity } from '../../types'
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 
@@ -34,21 +35,36 @@ export function LeavePolicyCard({ canEdit }: { canEdit: boolean }) {
   const [editDays, setEditDays] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [rolesFor, setRolesFor] = useState<LeaveCategory | null>(null)
+  const [validity, setValidity] = useState<LeaveValidity>('CYCLE_END')
+  const [cycle, setCycle] = useState('')
+  const [editValidity, setEditValidity] = useState<LeaveValidity>('CYCLE_END')
+  const [editCycle, setEditCycle] = useState('')
+  const [deleting, setDeleting] = useState<LeaveCategory | null>(null)
   const [rules, setRules] = useState<LeaveRoleRule[]>([])
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['leave-policy'] })
   const fail = (err: unknown) => setError(getApiError(err, 'Could not save the change'))
 
   const addMut = useMutation({
-    mutationFn: () => leavePolicyApi.createCategory({ name: name.trim(), annualDays: days.trim() === '' ? undefined : Number(days) }),
-    onSuccess: () => { refresh(); setName(''); setDays(''); setError(null); toast('Leave type added', 'success') },
+    mutationFn: () => leavePolicyApi.createCategory({
+      name: name.trim(), annualDays: days.trim() === '' ? undefined : Number(days),
+      validity, cycleMonths: validity === 'CUSTOM_CYCLE' ? Number(cycle) : undefined,
+    }),
+    onSuccess: () => { refresh(); setName(''); setDays(''); setValidity('CYCLE_END'); setCycle(''); setError(null); toast('Leave type added', 'success') },
     onError: fail,
   })
   const saveMut = useMutation({
-    mutationFn: () => leavePolicyApi.updateCategory(editing!.id, editDays.trim() === ''
-      ? { name: editName.trim(), clearAnnualDays: true }
-      : { name: editName.trim(), annualDays: Number(editDays) }),
+    mutationFn: () => leavePolicyApi.updateCategory(editing!.id, {
+      ...(editDays.trim() === '' ? { name: editName.trim(), clearAnnualDays: true } : { name: editName.trim(), annualDays: Number(editDays) }),
+      validity: editValidity,
+      cycleMonths: editValidity === 'CUSTOM_CYCLE' ? Number(editCycle) : undefined,
+    }),
     onSuccess: () => { refresh(); setEditing(null); toast('Leave type updated', 'success') },
+    onError: fail,
+  })
+  const deleteMut = useMutation({
+    mutationFn: (id: string) => leavePolicyApi.deleteCategory(id),
+    onSuccess: () => { refresh(); setDeleting(null); setError(null); toast('Leave type deleted', 'success') },
     onError: fail,
   })
   const rolesMut = useMutation({
@@ -67,6 +83,7 @@ export function LeavePolicyCard({ canEdit }: { canEdit: boolean }) {
     onError: fail,
   })
 
+  const cycleValid = (v: LeaveValidity, m: string) => v !== 'CUSTOM_CYCLE' || (Number.isInteger(Number(m)) && Number(m) >= 1 && Number(m) <= 24)
   const daysValid = (v: string) => v.trim() === '' || (Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= 366)
   const openRoles = (c: LeaveCategory) => { setRolesFor(c); setRules(c.roleRules.map(r => ({ ...r }))); setError(null) }
   const setRule = (role: LeaveRoleRule['role'], patch: Partial<LeaveRoleRule>) =>
@@ -77,7 +94,8 @@ export function LeavePolicyCard({ canEdit }: { canEdit: boolean }) {
     const own = c.roleRules.filter(r => r.enabled && r.annualDays !== null).map(r => `${roleLabel(r.role)} ${r.annualDays}`)
     return [off.length ? `Not available to: ${off.join(', ')}` : '', own.length ? `Own days — ${own.join(', ')}` : ''].filter(Boolean).join(' · ')
   }
-  const openEdit = (c: LeaveCategory) => { setEditing(c); setEditName(c.name); setEditDays(c.annualDays === null ? '' : String(c.annualDays)); setError(null) }
+  const openEdit = (c: LeaveCategory) => { setEditing(c); setEditName(c.name); setEditDays(c.annualDays === null ? '' : String(c.annualDays))
+    setEditValidity(c.validity); setEditCycle(c.cycleMonths === null ? '' : String(c.cycleMonths)); setError(null) }
 
   return (
     <Card>
@@ -111,6 +129,11 @@ export function LeavePolicyCard({ canEdit }: { canEdit: boolean }) {
                 <p className="text-xs" style={{ color: colors.text.dim }}>
                   {c.annualDays === null ? 'No yearly limit' : `${c.annualDays} working day${c.annualDays === 1 ? '' : 's'} per year`}
                 </p>
+                <p className="text-xs mt-0.5" style={{ color: colors.text.dim }}>
+                  {c.validity === 'CARRY_OVER' ? 'Unused days carry over to the next year'
+                    : c.validity === 'CUSTOM_CYCLE' ? `Renews every ${c.cycleMonths} month${c.cycleMonths === 1 ? '' : 's'}`
+                    : 'Unused days expire at the end of the leave year'}
+                </p>
                 {roleSummary(c) && <p className="text-xs mt-0.5" style={{ color: colors.text.dim }}>{roleSummary(c)}</p>}
               </div>
               {canEdit && (
@@ -123,6 +146,11 @@ export function LeavePolicyCard({ canEdit }: { canEdit: boolean }) {
                     onClick={() => activeMut.mutate({ id: c.id, active: !c.active })}>
                     {c.active ? 'Deactivate' : 'Activate'}
                   </Button>
+                  {!c.active && (
+                    <Button size="sm" variant="ghost" aria-label={`Delete ${c.name}`} onClick={() => { setError(null); setDeleting(c) }}>
+                      <Trash2 size={13} style={{ color: colors.status.danger }} />
+                    </Button>
+                  )}
                 </div>
               )}
             </div>
@@ -134,12 +162,19 @@ export function LeavePolicyCard({ canEdit }: { canEdit: boolean }) {
         <div className="grid grid-cols-1 sm:grid-cols-[1fr_180px_auto] gap-3 items-end pt-4" style={{ borderTop: `1px solid ${border.divider}` }}>
           <Input label="New leave type" placeholder="e.g. Casual Leave" value={name} onChange={e => setName(e.target.value)} />
           <Input label="Days per year" type="number" min={0} max={366} placeholder="No limit" value={days} onChange={e => setDays(e.target.value)} />
-          <Button onClick={() => { setError(null); addMut.mutate() }} disabled={!name.trim() || !daysValid(days)} loading={addMut.isPending}>
+          <Button onClick={() => { setError(null); addMut.mutate() }} disabled={!name.trim() || !daysValid(days) || !cycleValid(validity, cycle)} loading={addMut.isPending}>
             <Plus size={14} /> Add
           </Button>
+          <div className="sm:col-span-3 grid grid-cols-1 sm:grid-cols-[1fr_180px] gap-3">
+            <Select label="Unused days" value={validity} onChange={e => setValidity(e.target.value as LeaveValidity)}
+              options={(Object.keys(VALIDITY_LABEL) as LeaveValidity[]).map(v => ({ value: v, label: VALIDITY_LABEL[v] }))} />
+            {validity === 'CUSTOM_CYCLE' && (
+              <Input label="Cycle length (months)" type="number" min={1} max={24} placeholder="e.g. 6" value={cycle} onChange={e => setCycle(e.target.value)} />
+            )}
+          </div>
         </div>
       )}
-      {error && !editing && !rolesFor && <p className="text-sm mt-3" style={{ color: colors.status.danger }}>{error}</p>}
+      {error && !editing && !rolesFor && !deleting && <p className="text-sm mt-3" style={{ color: colors.status.danger }}>{error}</p>}
 
       <Modal
         open={!!rolesFor}
@@ -181,6 +216,27 @@ export function LeavePolicyCard({ canEdit }: { canEdit: boolean }) {
       </Modal>
 
       <Modal
+        open={!!deleting}
+        onClose={() => setDeleting(null)}
+        title="Delete leave type"
+        size="sm"
+        error={error}
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setDeleting(null)}>Cancel</Button>
+            <Button variant="danger" loading={deleteMut.isPending} onClick={() => { setError(null); deleting && deleteMut.mutate(deleting.id) }}>Delete</Button>
+          </div>
+        }
+      >
+        <p className="text-sm" style={{ color: colors.text.primary }}>
+          Delete <strong>{deleting?.name}</strong> permanently? This can't be undone.
+        </p>
+        <p className="text-xs mt-2" style={{ color: colors.text.dim }}>
+          Its role settings and anyone's own allocations for it are removed. Leave already taken under it keeps its dates but will no longer show a leave type.
+        </p>
+      </Modal>
+
+      <Modal
         open={!!editing}
         onClose={() => setEditing(null)}
         title="Edit leave type"
@@ -189,13 +245,18 @@ export function LeavePolicyCard({ canEdit }: { canEdit: boolean }) {
         footer={
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setEditing(null)}>Cancel</Button>
-            <Button onClick={() => { setError(null); saveMut.mutate() }} disabled={!editName.trim() || !daysValid(editDays)} loading={saveMut.isPending}>Save</Button>
+            <Button onClick={() => { setError(null); saveMut.mutate() }} disabled={!editName.trim() || !daysValid(editDays) || !cycleValid(editValidity, editCycle)} loading={saveMut.isPending}>Save</Button>
           </div>
         }
       >
         <div className="space-y-4">
           <Input label="Name" value={editName} onChange={e => setEditName(e.target.value)} />
           <Input label="Days per year" type="number" min={0} max={366} placeholder="No limit" value={editDays} onChange={e => setEditDays(e.target.value)} />
+          <Select label="Unused days" value={editValidity} onChange={e => setEditValidity(e.target.value as LeaveValidity)}
+            options={(Object.keys(VALIDITY_LABEL) as LeaveValidity[]).map(v => ({ value: v, label: VALIDITY_LABEL[v] }))} />
+          {editValidity === 'CUSTOM_CYCLE' && (
+            <Input label="Cycle length (months)" type="number" min={1} max={24} placeholder="e.g. 6" value={editCycle} onChange={e => setEditCycle(e.target.value)} />
+          )}
           <p className="text-xs" style={{ color: colors.text.dim }}>
             Changing the default applies to everyone without their own allocation. Leave already taken keeps its label.
           </p>

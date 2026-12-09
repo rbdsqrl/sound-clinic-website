@@ -575,7 +575,13 @@ export interface LeaveCategory {
   active: boolean
   /** Per-role rules for the admin view — empty for anyone else. */
   roleRules: LeaveRoleRule[]
+  /** What happens to unused days — expire with the leave year, carry over, or renew on the type's own cycle. */
+  validity: LeaveValidity
+  /** CUSTOM_CYCLE only: months per cycle. */
+  cycleMonths: number | null
 }
+
+export type LeaveValidity = 'CYCLE_END' | 'CARRY_OVER' | 'CUSTOM_CYCLE'
 
 /** Whether a role can use a leave category, and the role's own working days per year (null = the category default). */
 export interface LeaveRoleRule {
@@ -598,6 +604,14 @@ export interface LeaveBalance {
   remaining: number | null
   /** True when this person's own allocation overrides the category default. */
   custom: boolean
+  validity: LeaveValidity
+  /** The leave year (or custom cycle) these figures are for. */
+  periodStart: string
+  periodEnd: string
+  /** The day unused days lapse; null for a type that carries over. */
+  expiresOn: string | null
+  /** Days rolled in from earlier years (already part of `allocated`). */
+  carriedOver: number
 }
 
 export interface MyLeaveBalances {

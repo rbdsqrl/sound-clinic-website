@@ -4,6 +4,8 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { CalendarOff, CheckCircle2, XCircle } from 'lucide-react'
 import { leavesApi } from '../../api/leaves'
 import LeaveBalancesView from './LeaveBalancesView'
+import { leavePolicyApi } from '../../api/leavePolicy'
+import { expiryLabel } from '../../lib/leaveBalance'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
@@ -14,7 +16,7 @@ import { formatDateStr } from '../../lib/format'
 import { colors, styles, border, surface, palette, paletteStyle } from '../../theme'
 import { Avatar } from '../../components/shared/Avatar'
 import { LeaveStatusBadge, LEAVE_STATUS_META } from '../../components/shared/LeaveStatusBadge'
-import type { LeaveResponse, LeaveStatus } from '../../types'
+import type { LeaveBalance, LeaveResponse, LeaveStatus } from '../../types'
 
 /** "07 Sep, 2026" for a single day, "07 Sep, 2026 – 12 Sep, 2026" for a range. */
 function leaveDateLabel(leave: { leaveDate: string; endDate: string }) {
@@ -25,8 +27,10 @@ function leaveDateLabel(leave: { leaveDate: string; endDate: string }) {
 
 // ── Leave row ──────────────────────────────────────────────────────────────────
 
-function LeaveRow({ leave, onReview, reviewing }: {
+function LeaveRow({ leave, onReview, reviewing, balance }: {
   leave: LeaveResponse
+  /** The requester's current balance for the leave type they asked for — shown while the request is pending. */
+  balance?: LeaveBalance
   onReview: (id: string, action: 'APPROVED' | 'REJECTED') => void
   reviewing: boolean
 }) {
@@ -60,6 +64,13 @@ function LeaveRow({ leave, onReview, reviewing }: {
             <p className="text-xs" style={{ color: colors.text.dim }}>· {leave.reason}</p>
           )}
         </div>
+
+        {leave.status === 'PENDING' && balance && balance.allocated !== null && (
+          <p className="text-xs mt-1 font-medium" style={{ color: balance.remaining !== null && balance.remaining <= 0 ? colors.status.warning : colors.text.muted }}>
+            {balance.categoryName}: {balance.remaining} of {balance.allocated} working days left
+            {expiryLabel(balance) ? ` · ${expiryLabel(balance)}` : ''}
+          </p>
+        )}
 
         {leave.status !== 'PENDING' && leave.reviewedByFirstName && (
           <p className="text-[12.65px] mt-0.5" style={{ color: colors.text.dim }}>
@@ -103,6 +114,14 @@ export default function LeaveManagementPage({ asTab = false }: { asTab?: boolean
     queryKey: ['leaves'],
     queryFn: () => leavesApi.list(),
   })
+
+  // Everyone's current balances, so a pending request can show what its requester has left of that leave type.
+  const { data: balances } = useQuery({
+    queryKey: ['leave-policy', 'balances', 'current'],
+    queryFn: () => leavePolicyApi.balances(),
+  })
+  const balanceFor = (l: LeaveResponse): LeaveBalance | undefined =>
+    l.categoryId ? balances?.people.find(p => p.userId === l.therapistId)?.balances.find(b => b.categoryId === l.categoryId) : undefined
 
   const reviewMut = useMutation({
     mutationFn: ({ id, action }: { id: string; action: 'APPROVED' | 'REJECTED' }) =>
@@ -208,6 +227,7 @@ export default function LeaveManagementPage({ asTab = false }: { asTab?: boolean
               leave={leave}
               onReview={(id, action) => reviewMut.mutate({ id, action })}
               reviewing={reviewMut.isPending}
+              balance={balanceFor(leave)}
             />
           ))}
         </Card>

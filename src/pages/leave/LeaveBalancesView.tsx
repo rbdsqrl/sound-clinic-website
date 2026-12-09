@@ -1,3 +1,4 @@
+import { expiryLabel } from '../../lib/leaveBalance'
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, Download } from 'lucide-react'
@@ -117,7 +118,7 @@ export default function LeaveBalancesView() {
                           <button
                             type="button"
                             onClick={() => openEdit(p, b)}
-                            title="Set this person's allocation"
+                            title={`Set this person's allocation${expiryLabel(b) ? ` — ${expiryLabel(b)}` : ''}`}
                             className="rounded-lg px-2 py-1 text-right hover:opacity-80"
                             style={{ fontVariantNumeric: 'tabular-nums' }}
                           >
@@ -127,6 +128,19 @@ export default function LeaveBalancesView() {
                             <span style={{ color: colors.text.dim }}> / {b.allocated === null ? '∞' : b.allocated}</span>
                             {b.custom && <span className="ml-1 text-[10px]" style={{ color: colors.accent }}>custom</span>}
                             {b.pending > 0 && <span className="block text-[11px]" style={{ color: palette.yellow.text }}>{b.pending} pending</span>}
+                            {b.remaining !== null && (
+                              <span className="block text-[11px]" style={{ color: b.remaining <= 0 ? colors.status.warning : colors.text.muted }}>{b.remaining} left</span>
+                            )}
+                            {b.expiresOn && b.allocated !== null && (
+                              <span className="block text-[11px]" style={{ color: colors.text.dim }}>
+                                {b.validity === 'CUSTOM_CYCLE' ? 'cycle ends' : 'expires'} {formatDateStr(b.expiresOn)}
+                              </span>
+                            )}
+                            {b.validity === 'CARRY_OVER' && b.allocated !== null && (
+                              <span className="block text-[11px]" style={{ color: colors.text.dim }}>
+                                carries over{b.carriedOver > 0 ? ` · incl. ${b.carriedOver}` : ''}
+                              </span>
+                            )}
                           </button>
                         </td>
                       )

@@ -16,6 +16,7 @@ import { getApiError } from '../../lib/apiError'
 import { formatDateStr } from '../../lib/format'
 import { colors, styles, border, surface, palette } from '../../theme'
 import { LeaveStatusBadge, LEAVE_STATUS_META } from '../../components/shared/LeaveStatusBadge'
+import { expiryLabel } from '../../lib/leaveBalance'
 import type { CreateLeaveRequest, LeaveBalance, LeaveResponse, LeaveStatus } from '../../types'
 
 /** "07 Sep, 2026" for a single day, "07 Sep, 2026 – 12 Sep, 2026" for a range. */
@@ -95,6 +96,9 @@ function BalanceCard({ b }: { b: LeaveBalance }) {
       <p className="text-[11px] mt-0.5" style={{ color: colors.text.dim }}>
         {b.used} used{b.pending > 0 ? ` · ${b.pending} pending` : ''}
       </p>
+      {expiryLabel(b) && (
+        <p className="text-[11px] mt-0.5" style={{ color: colors.text.muted }}>{expiryLabel(b)}</p>
+      )}
     </div>
   )
 }
@@ -137,8 +141,9 @@ function ApplyModal({ open, onClose, onCreated }: { open: boolean; onClose: () =
             {chosenBalance && (
               <p className="text-xs mt-1" style={{ color: colors.text.dim }}>
                 {chosenBalance.remaining === null
-                  ? 'No yearly limit for this leave type.'
-                  : `${chosenBalance.remaining} working day${chosenBalance.remaining === 1 ? '' : 's'} left this leave year.`}
+                  ? 'No limit for this leave type.'
+                  : `${chosenBalance.remaining} working day${chosenBalance.remaining === 1 ? '' : 's'} left.`}
+                {expiryLabel(chosenBalance) ? ` ${expiryLabel(chosenBalance)}.` : ''}
                 {' '}Weekly off days and public holidays aren't counted.
               </p>
             )}
