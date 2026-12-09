@@ -205,10 +205,15 @@ export default function AttendancePage({ asTab = false }: { asTab?: boolean }) {
   const startCamera = useCallback(async () => {
     setFaceMatchStatus('idle')
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } })
+      // Start the ~12 MB model download straight away, alongside the camera permission prompt, instead of after it.
+      const modelsReady = loadModels()
+      // A modest resolution is all face recognition needs; full-HD frames only make a phone slower.
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24, max: 30 } },
+      })
       streamRef.current = stream
       setCameraActive(true)
-      await loadModels()
+      await modelsReady
     } catch {
       toast('Camera access denied', 'error')
     }
@@ -383,8 +388,8 @@ export default function AttendancePage({ asTab = false }: { asTab?: boolean }) {
 
   const enrollMut = useMutation({
     mutationFn: async () => {
-      if (!enrollScan.descriptor) throw new Error('No face detected')
-      return attendanceApi.enrollFace({ faceDescriptor: enrollScan.descriptor })
+      if (enrollScan.descriptors.length === 0) throw new Error('No face detected')
+      return attendanceApi.enrollFace({ faceDescriptors: enrollScan.descriptors })
     },
     onSuccess: async () => {
       toast('Face registered successfully', 'success')
@@ -519,6 +524,8 @@ export default function AttendancePage({ asTab = false }: { asTab?: boolean }) {
               mode="verify"
               scanStatus={verifyScan.scanStatus}
               hasCaptured={!!verifyScan.descriptor}
+              hint={verifyScan.hint}
+              progress={verifyScan.progress}
               faceMatchStatus={faceMatchStatus}
               cameraActive={cameraActive}
               modelsLoading={modelsLoading}
@@ -632,6 +639,8 @@ export default function AttendancePage({ asTab = false }: { asTab?: boolean }) {
                 mode={enrollMode ? 'enroll' : 'checkin'}
                 scanStatus={enrollMode ? enrollScan.scanStatus : checkInScan.scanStatus}
                 hasCaptured={enrollMode ? enrollScan.scanStatus === 'detected' : !!checkInScan.descriptor}
+                hint={enrollMode ? enrollScan.hint : checkInScan.hint}
+                progress={enrollMode ? enrollScan.progress : checkInScan.progress}
                 faceMatchStatus={faceMatchStatus}
                 cameraActive={cameraActive}
                 modelsLoading={modelsLoading}

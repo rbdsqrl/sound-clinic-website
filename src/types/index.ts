@@ -1604,6 +1604,8 @@ export interface AttendanceResponse {
   checkOutTime: string | null
   geoVerified: boolean
   faceVerified: boolean
+  /** How far the submitted face was from the enrolled one (smaller = closer); null when no face was checked. */
+  faceDistance?: number | null
   faceOverride: boolean
   overrideApproved: boolean | null
   overrideReviewedByName: string | null
@@ -1654,7 +1656,8 @@ export interface CheckOutRequest {
 }
 
 export interface EnrollFaceRequest {
-  faceDescriptor: number[]
+  /** Several samples of the face captured over a few seconds — matching uses the closest of them. */
+  faceDescriptors: number[][]
 }
 
 export interface VerifyAttendanceRequest {

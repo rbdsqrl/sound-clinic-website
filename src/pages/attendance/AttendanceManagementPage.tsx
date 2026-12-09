@@ -509,7 +509,7 @@ function EmployeeDetailPanel({ stats, from, to, clinicName, weeklyOffSet, holida
                       <span>Out {formatTime(r.checkOutTime)}</span>
                     )}
                     <span className="flex items-center gap-1"><VerifyIcon ok={r.geoVerified} /> Geo</span>
-                    <span className="flex items-center gap-1"><VerifyIcon ok={r.faceVerified} /> Face</span>
+                    <span className="flex items-center gap-1" title={r.faceDistance != null ? `Face distance ${r.faceDistance.toFixed(2)} — matches below 0.6` : undefined}><VerifyIcon ok={r.faceVerified} /> Face</span>
                     {r.checkInTime && (
                       <span className="flex items-center gap-1" style={{ color: colors.text.primary }}>
                         <Building2 size={12} style={{ color: colors.text.dim }} /> {r.clinicName || '—'}

@@ -8,6 +8,10 @@ interface CameraViewProps {
   mode: 'enroll' | 'checkin' | 'verify'
   scanStatus: ScanStatus
   hasCaptured: boolean
+  /** Live guidance from the scan — "Move a little closer", "Look straight at the camera"… */
+  hint?: string
+  /** Good frames collected so far out of the number needed. */
+  progress?: { done: number; total: number }
   faceMatchStatus: FaceMatchStatus
   cameraActive: boolean
   modelsLoading: boolean
@@ -18,6 +22,20 @@ interface CameraViewProps {
   faceEnrolled?: boolean
   onReRegister?: () => void
 }
+
+/**
+ * The face guide, in the camera's 400×300 viewBox. The head is about 42% of the frame's width — roughly arm's length for a
+ * phone's front camera — so "fill the outline" is also the distance the scan needs (it asks for a face at least ~22% of the frame).
+ */
+const HEAD_PATH =
+  'M200 34 C252 34 284 72 284 128 C284 168 270 204 246 232 C232 248 216 256 200 256 ' +
+  'C184 256 168 248 154 232 C130 204 116 168 116 128 C116 72 148 34 200 34 Z'
+const EARS_PATH = 'M116 112 C102 112 100 150 116 158 M284 112 C298 112 300 150 284 158'
+const FEATURES_PATH =                                   // eyes, nose, mouth — where they should sit
+  'M156 124 Q171 116 186 124 M214 124 Q229 116 244 124 ' +
+  'M200 132 L200 170 M189 174 Q200 181 211 174 ' +
+  'M177 208 Q200 222 223 208'
+const SHOULDERS_PATH = 'M40 300 C52 272 118 266 156 256 M360 300 C348 272 282 266 244 256'
 
 function cameraBadgeColor(faceMatch: FaceMatchStatus, scan: ScanStatus, hasCaptured: boolean) {
   if (faceMatch === 'matched')  return '#86efac'
@@ -51,6 +69,8 @@ export function CameraView({
   mode,
   scanStatus,
   hasCaptured,
+  hint,
+  progress,
   faceMatchStatus,
   cameraActive,
   modelsLoading,
@@ -64,18 +84,18 @@ export function CameraView({
   const isEnroll  = mode === 'enroll'
   const isCheckin = mode === 'checkin'
 
-  const ovalColor =
+  const outlineColor =
     faceMatchStatus === 'matched'  ? '#86efac' :
     faceMatchStatus === 'no-match' ? '#f87171' :
     faceMatchStatus === 'checking' ? '#fbbf24' :
     hasCaptured                    ? '#4ade80' :
     'rgba(255,255,255,0.6)'
-  const ovalDashed = !hasCaptured && faceMatchStatus === 'idle'
+  const outlineDashed = !hasCaptured && faceMatchStatus === 'idle'
 
   return (
     <div>
       <p className="text-xs font-medium mb-2 uppercase tracking-wider" style={{ color: colors.text.dim }}>
-        {isEnroll ? 'Position your face in the camera' : 'Face verification'}
+        {isEnroll ? 'Fit your face inside the outline' : 'Face verification'}
       </p>
       {!cameraActive ? (
         <Button variant="secondary" onClick={onOpenCamera} loading={modelsLoading}>
@@ -91,24 +111,25 @@ export function CameraView({
               className="absolute inset-0 w-full h-full pointer-events-none"
               viewBox="0 0 400 300"
               preserveAspectRatio="xMidYMid meet"
+              aria-hidden="true"
             >
               <defs>
-                <mask id="face-oval-mask">
+                <mask id="face-outline-mask">
                   <rect width="400" height="300" fill="white" />
-                  <ellipse cx="200" cy="145" rx="86" ry="116" fill="black" />
+                  <path d={HEAD_PATH} fill="black" />
                 </mask>
               </defs>
-              <rect width="400" height="300" fill="rgba(0,0,0,0.4)" mask="url(#face-oval-mask)" />
-              <ellipse
-                cx="200" cy="145" rx="86" ry="116"
-                fill="none"
-                stroke={ovalColor}
-                strokeWidth="2.5"
-                strokeDasharray={ovalDashed ? '10 5' : undefined}
-              />
-              {ovalDashed && (
-                <text x="200" y="284" textAnchor="middle" fill="rgba(255,255,255,0.7)" fontSize="10" fontWeight="500">
-                  Position your face in the oval
+              {/* Dim everything outside the head so the face is what you look at */}
+              <rect width="400" height="300" fill="rgba(0,0,0,0.4)" mask="url(#face-outline-mask)" />
+              <g fill="none" stroke={outlineColor} strokeLinecap="round" strokeLinejoin="round">
+                <path d={HEAD_PATH} strokeWidth="2.5" strokeDasharray={outlineDashed ? '10 5' : undefined} />
+                <path d={EARS_PATH} strokeWidth="2" opacity={0.85} />
+                <path d={SHOULDERS_PATH} strokeWidth="2" opacity={0.6} />
+                {outlineDashed && <path d={FEATURES_PATH} strokeWidth="1.5" opacity={0.45} />}
+              </g>
+              {outlineDashed && (
+                <text x="200" y="284" textAnchor="middle" fill="rgba(255,255,255,0.8)" fontSize="10" fontWeight="500">
+                  Fill the outline with your face
                 </text>
               )}
             </svg>
@@ -120,6 +141,14 @@ export function CameraView({
               {cameraBadgeLabel(faceMatchStatus, scanStatus, hasCaptured)}
             </div>
           </div>
+
+          {/* Live guidance while the scan collects good frames */}
+          {!hasCaptured && faceMatchStatus === 'idle' && (hint || (progress && progress.done > 0)) && (
+            <p className="text-xs text-center" style={{ color: colors.text.muted }} aria-live="polite">
+              {hint || 'Hold still…'}
+              {progress && progress.done > 0 && progress.total > 1 ? ` (${progress.done}/${progress.total})` : ''}
+            </p>
+          )}
 
           {/* Enroll: face captured confirmation */}
           {isEnroll && hasCaptured && (
@@ -142,7 +171,7 @@ export function CameraView({
             >
               <AlertTriangle size={14} style={{ color: colors.status.error, flexShrink: 0, marginTop: 1 }} />
               <span style={{ color: colors.text.primary }}>
-                Face not recognised. Ensure your face is well-lit and clearly visible, then tap <em>Verify Now</em> again.
+                Face not recognised. Face a window or lamp (not behind you), hold the phone at eye level, then tap <em>Verify Now</em> again.
               </span>
             </div>
           )}
