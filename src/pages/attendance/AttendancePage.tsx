@@ -97,7 +97,8 @@ export default function AttendancePage({ asTab = false }: { asTab?: boolean }) {
   const videoRef          = useRef<HTMLVideoElement | null>(null)
   const canvasRef         = useRef<HTMLCanvasElement>(null)
   const streamRef         = useRef<MediaStream | null>(null)
-  const modelsLoadPromise = useRef<Promise<void> | null>(null)
+  const modelsLoadPromises = useRef<Partial<Record<FaceEngine, Promise<void>>>>({})
+  const [modelsError, setModelsError] = useState<string | null>(null)
   const didAutoEnroll     = useRef(false)
   const didAutoCheckIn    = useRef(false)
 
@@ -172,23 +173,33 @@ export default function AttendancePage({ asTab = false }: { asTab?: boolean }) {
 
   const loadModels = useCallback(async (engine: FaceEngine) => {
     if (loadedEngines[engine]) return
-    if (modelsLoadPromise.current) return modelsLoadPromise.current
+    if (modelsLoadPromises.current[engine]) return modelsLoadPromises.current[engine]
     setModelsLoading(true)
-    modelsLoadPromise.current = Promise.all([
+    setModelsError(null)
+    const promise = Promise.all([
       // The face finder and landmarks are shared; only the model that reads the face differs.
       faceapi.nets.ssdMobilenetv1.loadFromUri(MODELS_PATH),
       faceapi.nets.faceLandmark68Net.loadFromUri(MODELS_PATH),
       engine === 'sface' ? loadSface() : faceapi.nets.faceRecognitionNet.loadFromUri(MODELS_PATH),
     ]).then(() => {
       setLoadedEngines(prev => ({ ...prev, [engine]: true }))
-    }).catch(() => {
+    }).catch((e) => {
+      setModelsError(e instanceof Error ? e.message : 'The face models could not be downloaded')
       toast('Face recognition models could not be loaded', 'error')
     }).finally(() => {
       setModelsLoading(false)
-      modelsLoadPromise.current = null
+      delete modelsLoadPromises.current[engine]
     })
-    return modelsLoadPromise.current
+    modelsLoadPromises.current[engine] = promise
+    return promise
   }, [loadedEngines, toast])
+
+  // The camera can be opened before the page knows which model it will need (e.g. it opens, then "Re-register face" switches to
+  // the newer model), so make sure the model for whatever is being done *now* is loaded — otherwise the scanner never starts
+  // and the screen gives no feedback at all.
+  useEffect(() => {
+    if (cameraActive && !loadedEngines[activeEngine] && !modelsLoading && !modelsError) void loadModels(activeEngine)
+  }, [cameraActive, activeEngine, loadedEngines, modelsLoading, modelsError, loadModels])
 
   // ── Geolocation ───────────────────────────────────────────────────────────────
 
@@ -215,6 +226,7 @@ export default function AttendancePage({ asTab = false }: { asTab?: boolean }) {
 
   const startCamera = useCallback(async () => {
     setFaceMatchStatus('idle')
+    setModelsError(null)
     try {
       // Start the ~12 MB model download straight away, alongside the camera permission prompt, instead of after it.
       const modelsReady = loadModels(activeEngine)
@@ -578,6 +590,8 @@ export default function AttendancePage({ asTab = false }: { asTab?: boolean }) {
               scanStatus={verifyScan.scanStatus}
               hasCaptured={!!verifyScan.descriptor}
               engineLabel={ENGINE_LABEL[userEngine]}
+              checks={verifyScan.checks}
+              scanError={verifyScan.scanError ?? modelsError}
               hint={verifyScan.hint}
               progress={verifyScan.progress}
               faceMatchStatus={cameraMatchStatus}
@@ -694,6 +708,8 @@ export default function AttendancePage({ asTab = false }: { asTab?: boolean }) {
                 scanStatus={enrollMode ? enrollScan.scanStatus : checkInScan.scanStatus}
                 hasCaptured={enrollMode ? enrollScan.scanStatus === 'detected' : !!checkInScan.descriptor}
                 engineLabel={ENGINE_LABEL[activeEngine]}
+                checks={enrollMode ? enrollScan.checks : checkInScan.checks}
+                scanError={(enrollMode ? enrollScan.scanError : checkInScan.scanError) ?? modelsError}
                 hint={enrollMode ? enrollScan.hint : checkInScan.hint}
                 progress={enrollMode ? enrollScan.progress : checkInScan.progress}
                 faceMatchStatus={enrollMode ? faceMatchStatus : cameraMatchStatus}

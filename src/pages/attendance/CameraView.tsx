@@ -1,8 +1,8 @@
 import { type RefObject } from 'react'
-import { Camera, CheckCircle, AlertTriangle } from 'lucide-react'
+import { Camera, CheckCircle, AlertTriangle, XCircle, Circle, Loader2 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
-import { colors, successAlpha, dangerAlpha } from '../../theme'
-import type { ScanStatus, FaceMatchStatus } from '../../hooks/useFaceScan'
+import { colors, successAlpha, dangerAlpha, border } from '../../theme'
+import type { ScanStatus, FaceMatchStatus, ScanChecks } from '../../hooks/useFaceScan'
 
 interface CameraViewProps {
   mode: 'enroll' | 'checkin' | 'verify'
@@ -10,6 +10,10 @@ interface CameraViewProps {
   hasCaptured: boolean
   /** Which recognition model is reading the face — shown so two models can be compared on the same people. */
   engineLabel?: string
+  /** What the scan sees right now — drives the checklist under the camera. */
+  checks?: ScanChecks
+  /** The scanner (or the face models) failed — shown so the screen never just sits silent. */
+  scanError?: string | null
   /** Live guidance from the scan — "Move a little closer", "Look straight at the camera"… */
   hint?: string
   /** Good frames collected so far out of the number needed. */
@@ -67,11 +71,117 @@ function cameraBadgeLabel(faceMatch: FaceMatchStatus, scan: ScanStatus, hasCaptu
   return 'Live'
 }
 
+type RowState = 'ok' | 'bad' | 'wait'
+
+/** One line of the checklist: a tick when fine, a cross with exactly what to change when not, a dot while not measured yet. */
+function CheckRow({ state, children }: { state: RowState; children: React.ReactNode }) {
+  const Icon = state === 'ok' ? CheckCircle : state === 'bad' ? XCircle : Circle
+  const color = state === 'ok' ? colors.status.success : state === 'bad' ? colors.status.error : colors.text.dim
+  return (
+    <li className="flex items-start gap-2 text-xs" style={{ color: state === 'bad' ? colors.text.primary : colors.text.muted }}>
+      <Icon size={13} style={{ color, flexShrink: 0, marginTop: 1 }} />
+      <span>{children}</span>
+    </li>
+  )
+}
+
+const TIPS = [
+  'Face a window or lamp so the light falls on your face — avoid a bright light behind you.',
+  'Hold the phone at eye level, about an arm’s length away, so your face fills the outline.',
+  'Take off hats, sunglasses and masks. Glasses are fine if they don’t glare.',
+  'Keep a relaxed expression and stay still. While registering, tilt your head very slightly between captures.',
+]
+
+/** Guidelines at the bottom of the camera: a live checklist of what the scan sees, plus the how-to tips. */
+function Guidelines({ mode, checks, progress, hasCaptured, modelsLoading, scanError }: {
+  mode: 'enroll' | 'checkin' | 'verify'
+  checks?: ScanChecks
+  progress?: { done: number; total: number }
+  hasCaptured: boolean
+  modelsLoading: boolean
+  scanError?: string | null
+}) {
+  const c = checks
+  const seen = c?.found === 'ok'
+  const isEnroll = mode === 'enroll'
+  const rowFor = (ok: boolean, bad: boolean): RowState => (ok ? 'ok' : bad ? 'bad' : 'wait')
+
+  return (
+    <div className="rounded-xl px-3 py-3 space-y-3" style={{ border: `1px solid ${border.divider}` }}>
+      {scanError && (
+        <div className="flex items-start gap-2 rounded-lg px-3 py-2 text-xs"
+          style={{ background: dangerAlpha(0.08), border: `1px solid ${dangerAlpha(0.25)}`, color: colors.text.primary }}>
+          <AlertTriangle size={13} style={{ color: colors.status.error, flexShrink: 0, marginTop: 1 }} />
+          <span>
+            The face scanner ran into a problem{scanError ? ` (${scanError})` : ''}. Close the camera and open it again, or reload the page.
+            If it keeps happening, tell your administrator.
+          </span>
+        </div>
+      )}
+
+      {modelsLoading && (
+        <p className="flex items-center gap-2 text-xs" style={{ color: colors.text.muted }}>
+          <Loader2 size={13} className="animate-spin" />
+          Preparing face recognition — the first time on a phone this can take a minute on mobile data.
+        </p>
+      )}
+
+      <div>
+        <p className="text-[11px] font-semibold uppercase tracking-wider mb-1.5" style={{ color: colors.text.dim }}>
+          {hasCaptured ? 'All set' : 'What the camera sees'}
+        </p>
+        <ul className="space-y-1.5">
+          <CheckRow state={rowFor(seen, c?.found === 'bad')}>
+            {seen ? 'Face found' : c?.found === 'bad' ? 'No face found — centre your face in the outline and look at the camera' : 'Looking for your face…'}
+          </CheckRow>
+          <CheckRow state={rowFor(c?.size === 'ok', c?.size === 'far' || c?.size === 'close')}>
+            {c?.size === 'far' ? 'Too far away — move closer until your face fills the outline'
+              : c?.size === 'close' ? 'Too close — move back a little so your whole face fits'
+              : c?.size === 'ok' ? 'Distance is right' : 'Distance'}
+          </CheckRow>
+          <CheckRow state={rowFor(c?.facing === 'ok', c?.facing === 'turned')}>
+            {c?.facing === 'turned' ? 'Turned away — face the camera straight on'
+              : c?.facing === 'ok' ? 'Looking straight at the camera' : 'Looking straight at the camera'}
+          </CheckRow>
+          <CheckRow state={rowFor(c?.lighting === 'ok', c?.lighting === 'dark' || c?.lighting === 'bright')}>
+            {c?.lighting === 'dark' ? 'Too dark — face a window or lamp'
+              : c?.lighting === 'bright' ? 'Too bright or backlit — don’t sit with a strong light behind you'
+              : c?.lighting === 'ok' ? 'Lighting is good' : 'Lighting'}
+          </CheckRow>
+          <CheckRow state={rowFor(c?.clarity === 'ok', c?.clarity === 'low')}>
+            {c?.clarity === 'low' ? 'Picture isn’t clear — hold still and add light on your face'
+              : c?.clarity === 'ok' ? 'Picture is clear' : 'Picture is clear'}
+          </CheckRow>
+          {progress && progress.total > 1 && (
+            <CheckRow state={progress.done >= progress.total ? 'ok' : 'wait'}>
+              {isEnroll ? 'Captures' : 'Frames checked'}: {Math.min(progress.done, progress.total)} of {progress.total}
+              {progress.done < progress.total && seen ? ' — keep still' : ''}
+            </CheckRow>
+          )}
+        </ul>
+      </div>
+
+      {(isEnroll || !hasCaptured) && (
+        <div style={{ borderTop: `1px solid ${border.divider}` }} className="pt-2.5">
+          <p className="text-[11px] font-semibold uppercase tracking-wider mb-1.5" style={{ color: colors.text.dim }}>
+            {isEnroll ? 'For a good registration' : 'Tips'}
+          </p>
+          <ul className="space-y-1 list-disc pl-4">
+            {TIPS.map(t => <li key={t} className="text-xs" style={{ color: colors.text.muted }}>{t}</li>)}
+          </ul>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function CameraView({
   mode,
   scanStatus,
   hasCaptured,
   engineLabel,
+  checks,
+  scanError,
   hint,
   progress,
   faceMatchStatus,
@@ -146,13 +256,13 @@ export function CameraView({
             </div>
           </div>
 
-          {/* Live guidance while the scan collects good frames */}
-          {!hasCaptured && faceMatchStatus === 'idle' && (hint || (progress && progress.done > 0)) && (
-            <p className="text-xs text-center" style={{ color: colors.text.muted }} aria-live="polite">
-              {hint || 'Hold still…'}
-              {progress && progress.done > 0 && progress.total > 1 ? ` (${progress.done}/${progress.total})` : ''}
-            </p>
+          {/* Live one-line guidance */}
+          {!hasCaptured && faceMatchStatus === 'idle' && hint && (
+            <p className="text-xs text-center font-medium" style={{ color: colors.text.primary }} aria-live="polite">{hint}</p>
           )}
+
+          <Guidelines mode={mode} checks={checks} progress={progress} hasCaptured={hasCaptured}
+            modelsLoading={modelsLoading} scanError={scanError} />
 
           {/* Enroll: face captured confirmation */}
           {isEnroll && hasCaptured && (
