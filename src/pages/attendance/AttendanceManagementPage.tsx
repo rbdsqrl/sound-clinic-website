@@ -920,7 +920,7 @@ export default function AttendanceManagementPage({ asTab = false }: { asTab?: bo
             </span>
           </div>
           <p className="text-sm mb-4" style={{ color: colors.text.muted }}>
-            These staff members checked in but their face was not recognised. Review each check-in and mark it as valid or invalid.
+            These staff members checked in with a face mismatch — their face didn’t match the one they registered. Review each check-in and mark it as valid or invalid.
           </p>
           <div className="flex flex-col gap-3">
             {pendingOverrides.map(r => (

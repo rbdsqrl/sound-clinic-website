@@ -389,7 +389,7 @@ export default function AttendancePage({ asTab = false }: { asTab?: boolean }) {
       qc.invalidateQueries({ queryKey: ['attendance'] })
       if (data.faceOverride) {
         setFaceMatchStatus('no-match')
-        toast('Checked in — face not matched. Your manager has been notified.', 'info')
+        toast('Checked in — face mismatch. Your manager has been notified.', 'info')
       } else {
         setFaceMatchStatus('matched')
         toast('Checked in successfully', 'success')
@@ -757,7 +757,7 @@ export default function AttendancePage({ asTab = false }: { asTab?: boolean }) {
                   >
                     <AlertTriangle size={14} style={{ color: colors.status.warning, flexShrink: 0, marginTop: 1 }} />
                     <span style={{ color: colors.text.primary }}>
-                      Your face was not recognised. You can still check in — your manager will be notified to review.
+                      Face mismatch — your face doesn’t match the one you registered. You can still check in; your manager will be notified to review.
                     </span>
                   </div>
                   <div className="flex flex-col sm:flex-row gap-2">
@@ -780,7 +780,7 @@ export default function AttendancePage({ asTab = false }: { asTab?: boolean }) {
                 >
                   <AlertTriangle size={14} style={{ color: colors.status.warning, flexShrink: 0, marginTop: 1 }} />
                   <span style={{ color: colors.text.primary }}>
-                    Checked in — face not matched. Your manager has been notified to review.
+                    Checked in — face mismatch. Your manager has been notified to review.
                   </span>
                 </div>
               ) : (
@@ -799,7 +799,7 @@ export default function AttendancePage({ asTab = false }: { asTab?: boolean }) {
                       bad={facePreview === 'no-match'}
                       icon={<Camera size={11} />}
                       label={facePreview === 'matched' ? 'Face matched'
-                        : facePreview === 'no-match' ? 'Face not recognised'
+                        : facePreview === 'no-match' ? 'Face mismatch'
                         : checkInScan.descriptor ? 'Matching face…' : 'Face'}
                     />
                   </div>
