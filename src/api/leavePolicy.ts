@@ -1,8 +1,12 @@
 import client from './client'
-import type { ApiResponse, LeaveBalance, LeaveBalancesResponse, LeaveCategory, MyLeaveBalances } from '../types'
+import type { ApiResponse, LeaveBalance, LeaveBalancesResponse, LeaveCategory, LeaveRoleRule, MyLeaveBalances } from '../types'
 
 // Jackson omits null fields, so "no limit" arrives as a missing key — normalise it once here.
-const normaliseCategory = (c: LeaveCategory): LeaveCategory => ({ ...c, annualDays: c.annualDays ?? null })
+const normaliseCategory = (c: LeaveCategory): LeaveCategory => ({
+  ...c,
+  annualDays: c.annualDays ?? null,
+  roleRules: (c.roleRules ?? []).map(r => ({ ...r, annualDays: r.annualDays ?? null })),
+})
 const normaliseBalance = (b: LeaveBalance): LeaveBalance => ({ ...b, allocated: b.allocated ?? null, remaining: b.remaining ?? null })
 
 export const leavePolicyApi = {
@@ -16,6 +20,10 @@ export const leavePolicyApi = {
 
   updateCategory: (id: string, data: { name?: string; annualDays?: number; clearAnnualDays?: boolean; active?: boolean }) =>
     client.patch<ApiResponse<LeaveCategory>>(`/leave-policy/categories/${id}`, data).then(r => normaliseCategory(r.data.data)),
+
+  /** Switch a category on/off per role and set a role's own yearly days (null = category default). */
+  updateRoleRules: (id: string, rules: LeaveRoleRule[]) =>
+    client.put<ApiResponse<LeaveCategory>>(`/leave-policy/categories/${id}/roles`, { rules }).then(r => normaliseCategory(r.data.data)),
 
   getSettings: () =>
     client.get<ApiResponse<{ yearStartMonth: number }>>('/leave-policy/settings').then(r => r.data.data),

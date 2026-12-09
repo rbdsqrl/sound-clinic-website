@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   Plus, CheckCircle2, Circle, Clock, MessageSquare, Paperclip,
   ChevronRight, MoreHorizontal, Trash2, X, Upload, FileText, Send,
-  ListTodo, Search, Check, Users, Pencil, Activity,
+  ListTodo, Search, Check, Users, Pencil, Activity, Repeat,
 } from 'lucide-react'
 import { tasksApi } from '../../api/tasks'
 import { enrollmentsApi } from '../../api/enrollments'
@@ -25,6 +25,10 @@ import { getAvatarColorStyles } from '../../lib/avatarColor'
 import { colors, border, surface, accentAlpha, paletteStyle, styles, dangerAlpha, warningAlpha } from '../../theme'
 import { roleLabel } from '../../components/ui/Badge'
 import { format, isPast, parseISO, isToday } from 'date-fns'
+import { describeRecurrence } from '../../lib/recurrence'
+import {
+  RecurrenceFields, EMPTY_RECURRENCE, recurrenceProblem, toRecurrenceRequest, type RecurrenceDraft,
+} from '../../components/shared/RecurrenceFields'
 import type {
   TaskResponse, TaskStatus, TaskPriority, TaskAssignee,
   TaskCommentResponse, TaskAttachmentResponse, TaskLogResponse,
@@ -343,8 +347,14 @@ function TaskCard({
             {task.assignees.length > 1 && ` +${task.assignees.length - 1} more`}
           </span>
         )}
+        {task.recurrenceId && (
+          <span className="ml-auto flex-shrink-0" title={task.recurrence ? describeRecurrence(task.recurrence) : 'Repeating task'}
+            style={{ color: colors.text.dim }}>
+            <Repeat size={11} />
+          </span>
+        )}
         {due && (
-          <span className="ml-auto flex items-center gap-1 text-[11.5px] font-medium flex-shrink-0"
+          <span className={`${task.recurrenceId ? '' : 'ml-auto '}flex items-center gap-1 text-[11.5px] font-medium flex-shrink-0`}
             style={{ color: due.overdue ? 'var(--color-danger)' : colors.text.dim }}>
             <Clock size={10} />
             {due.label}
@@ -524,6 +534,17 @@ function TaskDetailModal({
       setModalError(null)
     },
     onError: (err) => setModalError(getApiError(err, 'Failed to delete file')),
+  })
+
+  const stopMut = useMutation({
+    mutationFn: () => tasksApi.stopRecurrence(task.id),
+    onSuccess: (updated) => {
+      qc.invalidateQueries({ queryKey: ['tasks'] })
+      onUpdate?.(updated)
+      toast('This task will no longer repeat', 'success')
+      setModalError(null)
+    },
+    onError: (err) => setModalError(getApiError(err, 'Failed to stop repeating')),
   })
 
   const due = dueDateLabel(task.dueDate, task.status)
@@ -710,6 +731,23 @@ function TaskDetailModal({
               <span className="flex items-center gap-1 text-xs font-medium"
                 style={{ color: due.overdue ? 'var(--color-danger)' : colors.text.muted }}>
                 <Clock size={11} /> {due.label}{due.overdue ? ' — overdue' : ''}
+              </span>
+            </div>
+          )}
+
+          {/* Repeats */}
+          {task.recurrence && (
+            <div className="flex flex-col gap-1 min-w-0">
+              <span className="text-[11.5px] uppercase font-semibold tracking-wide" style={{ color: colors.text.dim }}>Repeats</span>
+              <span className="flex items-center gap-1.5 text-xs font-medium flex-wrap" style={{ color: colors.text.muted }}>
+                <Repeat size={11} /> {describeRecurrence(task.recurrence)}
+                {!task.recurrence.active && <span style={{ color: colors.text.dim }}>(stopped)</span>}
+                {task.recurrence.active && canEditTask && (
+                  <button type="button" className="ml-1 underline disabled:opacity-50" style={{ color: colors.accent }}
+                    disabled={stopMut.isPending} onClick={() => stopMut.mutate()}>
+                    Stop repeating
+                  </button>
+                )}
               </span>
             </div>
           )}
@@ -947,6 +985,7 @@ function CreateTaskModal({ onClose }: { onClose: () => void }) {
   const [showPicker, setShowPicker]   = useState(false)
   const [dueDate, setDueDate]         = useState('')
   const [priority, setPriority]       = useState<TaskPriority>('MEDIUM')
+  const [recurrence, setRecurrence]   = useState<RecurrenceDraft>(EMPTY_RECURRENCE)
   const [errors, setErrors]           = useState<Record<string, string>>({})
   const [formError, setFormError]     = useState<string | null>(null)
 
@@ -957,6 +996,7 @@ function CreateTaskModal({ onClose }: { onClose: () => void }) {
       assignedTo: assignees.map(a => a.id),
       dueDate: dueDate || undefined,
       priority,
+      recurrence: toRecurrenceRequest(recurrence),
     }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['tasks'] })
@@ -970,6 +1010,8 @@ function CreateTaskModal({ onClose }: { onClose: () => void }) {
     const e: Record<string, string> = {}
     if (!title.trim())      e.title    = 'Title is required'
     if (assignees.length === 0) e.assignees = 'Assign to at least one person'
+    const rp = recurrenceProblem(recurrence, dueDate)
+    if (rp) e.recurrence = rp
     setErrors(e)
     setFormError(null)
     if (Object.keys(e).length === 0) createMut.mutate()
@@ -1025,7 +1067,7 @@ function CreateTaskModal({ onClose }: { onClose: () => void }) {
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <Input label="Due Date" type="date" value={dueDate} onChange={e => setDueDate(e.target.value)} />
+            <Input label={recurrence.repeat === 'NONE' ? 'Due Date' : 'First due date'} type="date" value={dueDate} onChange={e => setDueDate(e.target.value)} />
             <Select label="Priority" value={priority} onChange={e => setPriority(e.target.value as TaskPriority)}
               options={[
                 { value: 'LOW',    label: 'Low' },
@@ -1033,6 +1075,9 @@ function CreateTaskModal({ onClose }: { onClose: () => void }) {
                 { value: 'HIGH',   label: 'High' },
               ]} />
           </div>
+
+          <RecurrenceFields value={recurrence} onChange={setRecurrence} firstDue={dueDate} />
+          {errors.recurrence && <p className="form-error -mt-2">{errors.recurrence}</p>}
         </div>
         <div className="flex gap-2 justify-end mt-6 pt-4" style={{ borderTop: `1px solid ${border.divider}` }}>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>

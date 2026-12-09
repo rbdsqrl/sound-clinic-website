@@ -32,6 +32,8 @@ import { hasRole } from '../../types'
 import { ActionModal, hasNextAction, getActionLabel } from './ActionModal'
 import { MiniCalendar } from './MiniCalendar'
 import { CalendarView } from './CalendarView'
+import { AddAppointmentModal } from './AddAppointmentModal'
+import { TIME_SLOTS } from './timeSlots'
 
 // ── Status metadata ────────────────────────────────────────────────────────────
 
@@ -66,14 +68,6 @@ const MANUAL_LOG_TYPES: InquiryLogType[] = ['CALL', 'EMAIL', 'WHATSAPP', 'NOTE']
 const PREFERRED_TIME_LABEL: Record<string, string> = {
   MORNING: 'Morning', AFTERNOON: 'Afternoon', EVENING: 'Evening',
 }
-
-const TIME_SLOTS = Array.from({ length: 22 }, (_, i) => {
-  const hour = Math.floor(i / 2) + 8
-  const min  = i % 2 === 0 ? '00' : '30'
-  const h12  = hour > 12 ? hour - 12 : hour === 0 ? 12 : hour
-  const label = `${h12}:${min} ${hour >= 12 ? 'PM' : 'AM'}`
-  return { value: `${String(hour).padStart(2, '0')}:${min}`, label }
-})
 
 const JOURNEY_STATUSES: InquiryStatus[] = [
   'NEW', 'ATTEMPTED_CONTACT', 'CONTACTED',
@@ -1054,6 +1048,7 @@ export default function InquiriesPage() {
   const [actionTarget,  setActionTarget]  = useState<InquiryResponse | null>(null)
   const [convertTarget, setConvertTarget] = useState<InquiryResponse | null>(null)
   const [addOpen,       setAddOpen]       = useState(false)
+  const [apptDraft,     setApptDraft]     = useState<{ date?: Date; time?: string } | null>(null)
   const qc = useQueryClient()
 
   const { data: inquiries, isLoading } = useQuery({
@@ -1177,6 +1172,16 @@ export default function InquiriesPage() {
           inquiries={all}
           onSelect={setSelected}
           onAction={canHandleOutcomes ? setActionTarget : undefined}
+          onAddAppointment={canAddInquiry ? (date, time) => setApptDraft({ date, time }) : undefined}
+        />
+      )}
+
+      {apptDraft && (
+        <AddAppointmentModal
+          inquiries={all}
+          defaultDate={apptDraft.date}
+          defaultTime={apptDraft.time}
+          onClose={() => setApptDraft(null)}
         />
       )}
 

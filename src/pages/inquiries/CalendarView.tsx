@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronLeft, ChevronRight, CalendarDays, Zap } from 'lucide-react'
+import { ChevronLeft, ChevronRight, CalendarDays, Zap, Plus } from 'lucide-react'
 import {
   format, parseISO, addMonths, subMonths, addWeeks, subWeeks,
   startOfMonth, endOfMonth, startOfWeek, endOfWeek,
@@ -80,12 +80,14 @@ function EventChip({
 // ── Month View ─────────────────────────────────────────────────────────────────
 
 function MonthView({
-  current, inquiries, onSelect, onAction,
+  current, inquiries, onSelect, onAction, onAddOnDay,
 }: {
   current: Date
   inquiries: InquiryResponse[]
   onSelect: (i: InquiryResponse) => void
   onAction?: (i: InquiryResponse) => void
+  /** Click on a day's empty space — opens Add appointment for that date. */
+  onAddOnDay?: (day: Date) => void
 }) {
   const days = eachDayOfInterval({
     start: startOfWeek(startOfMonth(current), { weekStartsOn: 1 }),
@@ -115,7 +117,9 @@ function MonthView({
 
           return (
             <div key={day.toISOString()}
-              className="flex flex-col p-1 min-h-[90px]"
+              className={`flex flex-col p-1 min-h-[90px] ${onAddOnDay ? 'cursor-pointer' : ''}`}
+              title={onAddOnDay ? `Add an appointment on ${format(day, 'd MMM')}` : undefined}
+              onClick={onAddOnDay ? () => onAddOnDay(day) : undefined}
               style={{
                 borderRight: !isLastCol ? `1px solid ${border.divider}` : 'none',
                 borderBottom: !isLastRow ? `1px solid ${border.divider}` : 'none',
@@ -156,12 +160,14 @@ function MonthView({
 // ── Week View ──────────────────────────────────────────────────────────────────
 
 function WeekView({
-  current, inquiries, onSelect, onAction,
+  current, inquiries, onSelect, onAction, onAddAt,
 }: {
   current: Date
   inquiries: InquiryResponse[]
   onSelect: (i: InquiryResponse) => void
   onAction?: (i: InquiryResponse) => void
+  /** Click on an empty hour — opens Add appointment for that date and hour. */
+  onAddAt?: (day: Date, hour: number) => void
 }) {
   const weekStart_ = weekStart(current, { weekStartsOn: 1 })
   const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart_, i))
@@ -218,7 +224,9 @@ function WeekView({
             {days.map(day => {
               const events = eventsAtHour(day, hour)
               return (
-                <div key={day.toISOString()} className="border-l p-1 flex flex-col gap-1"
+                <div key={day.toISOString()} className={`border-l p-1 flex flex-col gap-1 ${onAddAt ? 'cursor-pointer' : ''}`}
+                  title={onAddAt ? `Add an appointment on ${format(day, 'd MMM')} at ${hour > 12 ? hour - 12 : hour} ${hour >= 12 ? 'PM' : 'AM'}` : undefined}
+                  onClick={onAddAt ? () => onAddAt(day, hour) : undefined}
                   style={{ borderColor: border.divider }}>
                   {events.map(inq => (
                     <EventChip key={inq.id} inquiry={inq} onClick={() => onSelect(inq)}
@@ -307,10 +315,13 @@ export function CalendarView({
   inquiries,
   onSelect,
   onAction,
+  onAddAppointment,
 }: {
   inquiries: InquiryResponse[]
   onSelect: (i: InquiryResponse) => void
   onAction?: (i: InquiryResponse) => void
+  /** Present only for people allowed to add appointments — shows the Add button and makes days/hours clickable. */
+  onAddAppointment?: (date?: Date, time?: string) => void
 }) {
   const [viewMode, setViewMode] = useState<ViewMode>('month')
   const [current,  setCurrent]  = useState(new Date())
@@ -363,6 +374,14 @@ export function CalendarView({
           {totalAppts} appointment{totalAppts !== 1 ? 's' : ''}
         </span>
 
+        {onAddAppointment && (
+          <button onClick={() => onAddAppointment()}
+            className="flex items-center gap-1 text-xs px-3 py-1.5 rounded-full font-semibold transition-colors"
+            style={styles.filterTabActive}>
+            <Plus size={13} /> Add appointment
+          </button>
+        )}
+
         {/* Today button */}
         <button onClick={today}
           className="text-xs px-3 py-1.5 rounded-full font-medium transition-colors"
@@ -388,9 +407,11 @@ export function CalendarView({
         <div className="flex-1 overflow-x-auto overflow-y-hidden flex flex-col">
           <div className="min-w-[420px] flex flex-col flex-1">
             {viewMode === 'month' ? (
-              <MonthView current={current} inquiries={withAppts} onSelect={onSelect} onAction={onAction} />
+              <MonthView current={current} inquiries={withAppts} onSelect={onSelect} onAction={onAction}
+                onAddOnDay={onAddAppointment ? d => onAddAppointment(d) : undefined} />
             ) : (
-              <WeekView current={current} inquiries={withAppts} onSelect={onSelect} onAction={onAction} />
+              <WeekView current={current} inquiries={withAppts} onSelect={onSelect} onAction={onAction}
+                onAddAt={onAddAppointment ? (d, h) => onAddAppointment(d, `${String(h).padStart(2, '0')}:00`) : undefined} />
             )}
           </div>
         </div>

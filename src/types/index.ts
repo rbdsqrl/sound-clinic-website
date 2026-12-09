@@ -573,6 +573,15 @@ export interface LeaveCategory {
   /** Days per leave year each person gets by default; null = no limit. */
   annualDays: number | null
   active: boolean
+  /** Per-role rules for the admin view — empty for anyone else. */
+  roleRules: LeaveRoleRule[]
+}
+
+/** Whether a role can use a leave category, and the role's own working days per year (null = the category default). */
+export interface LeaveRoleRule {
+  role: Role
+  enabled: boolean
+  annualDays: number | null
 }
 
 /** One category's position for one person in a leave year. */
@@ -1363,6 +1372,31 @@ export interface TaskResponse {
   createdAt: string
   updatedAt: string
   completedAt: string | null
+  /** The repeating series this task belongs to — null for a one-off task. */
+  recurrenceId?: string | null
+  recurrence?: TaskRecurrence | null
+}
+
+/** DAILY = every day · WEEKLY = chosen weekdays · MONTHLY_DATE = chosen dates of the month · MONTHLY_WEEKDAY = e.g. the 1st and 3rd Wednesday. */
+export type RecurrenceFrequency = 'DAILY' | 'WEEKLY' | 'MONTHLY_DATE' | 'MONTHLY_WEEKDAY'
+
+export interface TaskRecurrence {
+  frequency: RecurrenceFrequency
+  weekdays: DayOfWeek[]
+  monthDays: number[]
+  /** 1–4, or -1 for the last. */
+  weekPositions: number[]
+  endDate?: string | null
+  /** False once the series was stopped or reached its end date. */
+  active: boolean
+}
+
+export interface RecurrenceRequest {
+  frequency: RecurrenceFrequency
+  weekdays?: DayOfWeek[]
+  monthDays?: number[]
+  weekPositions?: number[]
+  endDate?: string
 }
 
 export type TaskLogType =
@@ -1388,8 +1422,9 @@ export interface CreateTaskRequest {
   title: string
   description?: string
   assignedTo: string[]        // array of user IDs
-  dueDate?: string            // "YYYY-MM-DD"
+  dueDate?: string            // "YYYY-MM-DD" — the first occurrence when `recurrence` is set
   priority?: TaskPriority
+  recurrence?: RecurrenceRequest
 }
 
 export interface UpdateTaskRequest {

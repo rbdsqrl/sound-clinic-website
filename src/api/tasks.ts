@@ -35,6 +35,10 @@ export const tasksApi = {
   updateStatus: (id: string, data: UpdateTaskStatusRequest) =>
     client.patch<ApiResponse<TaskResponse>>(`/tasks/${id}/status`, data).then(r => r.data.data),
 
+  /** Stop a task repeating — no more occurrences are created; ones already created stay. */
+  stopRecurrence: (id: string) =>
+    client.delete<ApiResponse<TaskResponse>>(`/tasks/${id}/recurrence`).then(r => r.data.data),
+
   delete: (id: string) =>
     client.delete<ApiResponse<void>>(`/tasks/${id}`).then(r => r.data.data),
 
