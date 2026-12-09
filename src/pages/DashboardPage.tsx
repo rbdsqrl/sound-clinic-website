@@ -15,6 +15,7 @@ import { patientsApi } from '../api/patients'
 import { therapySessionsApi } from '../api/therapySessions'
 import { subscriptionsApi } from '../api/subscriptions'
 import { concernsApi } from '../api/concerns'
+import { leavesApi } from '../api/leaves'
 import { usersApi } from '../api/users'
 import { sharedMediaApi } from '../api/sharedMedia'
 import { Avatar } from '../components/shared/Avatar'
@@ -40,7 +41,7 @@ import { ROUTES } from '../lib/routes'
 import { isPastDateTime } from '../lib/schedule'
 import { formatTimeStr, formatDateStr, formatDateTimeStr } from '../lib/format'
 import AttendanceWidget from './attendance/AttendanceWidget'
-import type { TherapySessionResponse, TherapySessionSummary, TherapySessionStatus, UpcomingBirthdayResponse, TaskResponse, TaskPriority, RescheduleReason, SlotResponse, DayOfWeek, FeedPostResponse, PatientResponse, OrgOverviewResponse, ConcernResponse, SubscriptionResponse, SharedMediaResponse, ParentFeedback } from '../types'
+import type { TherapySessionResponse, TherapySessionSummary, TherapySessionStatus, UpcomingBirthdayResponse, TaskResponse, TaskPriority, RescheduleReason, SlotResponse, DayOfWeek, FeedPostResponse, PatientResponse, OrgOverviewResponse, ConcernResponse, LeaveResponse, SubscriptionResponse, SharedMediaResponse, ParentFeedback } from '../types'
 
 function formatINR(n: number) {
   return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(n)
@@ -1242,6 +1243,116 @@ function CancellationRequestsPanel({ sessions: unsorted, onDone, onSessionClick 
         <Modal open title={`Cancellation Requests (${sessions.length})`} onClose={() => setShowAll(false)} size="lg">
           <div className="overflow-y-auto max-h-[70vh] -mx-5 -mb-5">
             {sessions.map((s, i) => row(s, i, sessions))}
+          </div>
+        </Modal>
+      )}
+    </>
+  )
+}
+
+/** "05 Dec, 2026" or "05 Dec, 2026 – 06 Dec, 2026" — the leave's span. */
+function leaveSpanLabel(l: { leaveDate: string; endDate: string }): string {
+  return l.endDate === l.leaveDate ? formatDateStr(l.leaveDate) : `${formatDateStr(l.leaveDate)} – ${formatDateStr(l.endDate)}`
+}
+
+/** Business Owner's queue of leave requests still waiting for a decision — approve or reject in place. */
+function PendingLeavePanel({ leaves: unsorted, onDone }: { leaves: LeaveResponse[]; onDone: () => void }) {
+  // Earliest leave first — the one that starts soonest is the most urgent to decide.
+  const leaves = [...unsorted].sort((a, b) => a.leaveDate.localeCompare(b.leaveDate))
+  const qc = useQueryClient()
+  const { toast } = useToast()
+  const navigate = useNavigate()
+  const [showAll, setShowAll] = useState(false)
+
+  const reviewMut = useMutation({
+    mutationFn: ({ id, status }: { id: string; status: 'APPROVED' | 'REJECTED' }) => leavesApi.review(id, { status }),
+    onSuccess: (_d, v) => {
+      qc.invalidateQueries({ queryKey: ['leaves'] })
+      qc.invalidateQueries({ queryKey: ['leave-policy'] })
+      toast(v.status === 'APPROVED' ? 'Leave approved' : 'Leave rejected', 'success')
+      onDone()
+    },
+    onError: (err) => toast(getApiError(err, 'Failed to review leave request'), 'error'),
+  })
+  const busy = reviewMut.isPending
+
+  const row = (l: LeaveResponse, i: number, arr: LeaveResponse[]) => {
+    const name = `${l.therapistFirstName} ${l.therapistLastName}`
+    return (
+      <div key={l.id} className="flex items-center gap-3 px-4 sm:px-6 py-2.5"
+        style={{
+          ...(i < arr.length - 1 ? { borderBottom: `1px solid ${border.divider}` } : {}),
+          transform: 'translateZ(0)',
+        }}>
+        <Avatar initials={`${l.therapistFirstName[0] ?? ''}${l.therapistLastName[0] ?? ''}`} name={name} size="md" />
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-medium truncate" style={{ color: colors.text.primary }}>{name}</p>
+          <p className="text-xs truncate" style={{ color: colors.text.muted }}>
+            {leaveSpanLabel(l)}
+            {l.workingDays != null && ` · ${l.workingDays} working day${l.workingDays === 1 ? '' : 's'}`}
+          </p>
+          {l.reason && (
+            <p className="text-[11px] truncate mt-0.5" style={{ color: colors.text.dim }} title={l.reason}>{l.reason}</p>
+          )}
+        </div>
+        <div className="flex flex-col gap-1 flex-shrink-0">
+          <button disabled={busy} onClick={() => reviewMut.mutate({ id: l.id, status: 'APPROVED' })}
+            title="Approve this leave"
+            className="text-[11px] font-semibold px-2.5 py-1 rounded-lg disabled:opacity-50"
+            style={{ background: successAlpha(0.09), color: colors.status.success }}>
+            Approve
+          </button>
+          <button disabled={busy} onClick={() => reviewMut.mutate({ id: l.id, status: 'REJECTED' })}
+            title="Reject this leave"
+            className="text-[11px] font-semibold px-2.5 py-1 rounded-lg disabled:opacity-50"
+            style={{ background: dangerAlpha(0.09), color: colors.status.danger }}>
+            Reject
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <>
+      <div style={{
+        ...styles.card, overflow: 'hidden', padding: 0, borderLeft: `3px solid ${colors.status.warning}`,
+        minHeight: TILE_MIN_HEIGHT, display: 'flex', flexDirection: 'column',
+      }}>
+        <div className="px-4 sm:px-6 py-4 flex items-center justify-between"
+          style={{ borderBottom: `1px solid ${border.divider}` }}>
+          <div className="flex items-center gap-2">
+            <CalendarDays size={16} style={{ color: colors.status.warning }} />
+            <h2 className="text-base font-semibold" style={{ color: colors.text.primary }}>Pending Leave Approvals</h2>
+            <span className="text-xs font-bold min-w-[20px] h-5 rounded-full flex items-center justify-center px-1.5"
+              style={{ background: warningAlpha(0.12), color: colors.status.warning }}>
+              {leaves.length}
+            </span>
+          </div>
+          <p className="text-xs" style={{ color: colors.text.muted }}>Awaiting your decision</p>
+        </div>
+
+        <div className="flex-1 flex flex-col">
+          <PreviewRows items={leaves} renderRow={row} />
+        </div>
+
+        <div className="px-4 sm:px-6 py-2.5 text-center" style={{ borderTop: `1px solid ${border.divider}` }}>
+          {leaves.length > PREVIEW ? (
+            <button onClick={() => setShowAll(true)} className="text-xs font-medium" style={{ color: colors.status.warning }}>
+              View all {leaves.length} requests
+            </button>
+          ) : (
+            <button onClick={() => navigate(ROUTES.workforceTab('leave-requests'))} className="text-xs font-medium" style={{ color: colors.accent }}>
+              Open Leave Requests →
+            </button>
+          )}
+        </div>
+      </div>
+
+      {showAll && (
+        <Modal open title={`Pending Leave Approvals (${leaves.length})`} onClose={() => setShowAll(false)} size="lg">
+          <div className="overflow-y-auto max-h-[70vh] -mx-5 -mb-5">
+            {leaves.map((l, i) => row(l, i, leaves))}
           </div>
         </Modal>
       )}
@@ -2494,6 +2605,15 @@ export default function DashboardPage() {
     enabled: isOwnerOrAdmin && (attention?.openConcerns ?? 0) > 0,
     staleTime: 2 * 60 * 1000,
   })
+  // Leave requests waiting on a decision — Business Owner only (they're the approver). Few and short-lived, so just
+  // fetch the pending ones; the card shows only while there are some.
+  const isBusinessOwner = activeRole === 'BUSINESS_OWNER'
+  const { data: pendingLeaves = [], isLoading: loadingPendingLeaves, refetch: refetchPendingLeaves } = useQuery({
+    queryKey: ['leaves', 'PENDING'],
+    queryFn: () => leavesApi.list('PENDING'),
+    enabled: isBusinessOwner,
+    staleTime: 2 * 60 * 1000,
+  })
   // After a card's action, refresh its list and the counts that decide whether the card shows.
   const refreshAttention = () => qc.invalidateQueries({ queryKey: ['dashboard', 'attention-counts'] })
   const refetchPending       = () => { refetchPendingList();  refreshAttention() }
@@ -2659,6 +2779,10 @@ export default function DashboardPage() {
                 onDone={() => refetchCancelRequests()}
                 onSessionClick={s => setEditingSessionId(s.id)}
               />
+            ))}
+
+            {isBusinessOwner && (loadingPendingLeaves ? <CardSkeleton /> : pendingLeaves.length > 0 && (
+              <PendingLeavePanel leaves={pendingLeaves} onDone={() => refetchPendingLeaves()} />
             ))}
 
             {isOwnerOrAdmin && <ParentFeedbackPanel mode="admin" count={attention?.parentFeedback ?? 0} onSessionClick={setEditingSessionId} />}
