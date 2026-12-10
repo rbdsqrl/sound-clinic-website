@@ -40,7 +40,6 @@ function VerifyBadge({ ok, label }: VerifyBadgeProps) {
 }
 
 /** The dropdown value for the organisation's own location (a Business Owner's alternative to a clinic). */
-const ORGANISATION_LOCATION = '__organisation__'
 
 function formatDistance(meters: number): string {
   return meters < 1000 ? `${Math.round(meters)}m` : `${(meters / 1000).toFixed(1)}km`
@@ -142,32 +141,24 @@ export default function AttendancePage({ asTab = false }: { asTab?: boolean }) {
     queryFn: () => clinicsApi.list(),
   })
 
-  // A Business Owner isn't tied to one clinic, so they can also check in at the organisation's
-  // own location. Everyone else picks a clinic.
-  const canPickOrganisation = user?.role === 'BUSINESS_OWNER'
-  const { data: organisation } = useQuery({
-    queryKey: ['organisation'],
-    queryFn: () => organisationApi.get(),
-    enabled: canPickOrganisation,
+  // Everyone checks in at a clinic. Fallback order: the user's own clinic → the organisation's default clinic →
+  // the first clinic in the list.
+  const { data: defaultClinicId, isLoading: loadingDefaultClinic } = useQuery({
+    queryKey: ['organisation', 'default-clinic'],
+    queryFn: () => organisationApi.getDefaultClinicId(),
   })
-  const clinicOptions = [
-    ...(canPickOrganisation
-      ? [{ value: ORGANISATION_LOCATION, label: `${organisation?.name ?? 'Organisation'} (Organisation)` }]
-      : []),
-    ...clinics.map(c => ({ value: c.id, label: c.name })),
-  ]
-  const atOrganisation = selectedClinicId === ORGANISATION_LOCATION
+  const clinicOptions = clinics.map(c => ({ value: c.id, label: c.name }))
+  const atOrganisation = false
 
   useEffect(() => {
-    if (!selectedClinicId && (clinics.length > 0 || canPickOrganisation)) {
-      // Owners start on the organisation — what they were always checked in against before.
-      if (canPickOrganisation) { setSelectedClinicId(ORGANISATION_LOCATION); return }
-      const preferred = user?.clinicId
-        ? clinics.find(c => c.id === user.clinicId)?.id
-        : undefined
-      setSelectedClinicId(preferred ?? clinics[0].id)
+    if (!selectedClinicId && clinics.length > 0 && !loadingDefaultClinic) {
+      const preferred =
+        (user?.clinicId && clinics.find(c => c.id === user.clinicId)?.id) ||
+        (defaultClinicId && clinics.find(c => c.id === defaultClinicId)?.id) ||
+        clinics[0].id
+      setSelectedClinicId(preferred)
     }
-  }, [clinics, user?.clinicId, selectedClinicId, canPickOrganisation])
+  }, [clinics, user?.clinicId, defaultClinicId, loadingDefaultClinic, selectedClinicId])
 
   // ── Face-api models ───────────────────────────────────────────────────────────
 
@@ -656,7 +647,7 @@ export default function AttendancePage({ asTab = false }: { asTab?: boolean }) {
           <div className="space-y-4">
             {!checkedIn && !enrollMode && (
               <Select
-                label={canPickOrganisation ? 'Location' : 'Clinic'}
+                label="Clinic"
                 value={selectedClinicId}
                 onChange={e => setSelectedClinicId(e.target.value)}
                 options={clinicOptions}

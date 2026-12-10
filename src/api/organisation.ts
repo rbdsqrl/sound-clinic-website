@@ -13,4 +13,8 @@ export const organisationApi = {
    *  Days away from days that would never generate a session anyway. */
   getWeeklyOffDays: () =>
     client.get<ApiResponse<DayOfWeek[]>>('/organisation/weekly-off-days').then((r) => r.data.data),
+
+  /** The organisation's default clinic id (null if none) — open to every signed-in user. */
+  getDefaultClinicId: () =>
+    client.get<ApiResponse<string | null>>('/organisation/default-clinic').then((r) => r.data.data),
 }

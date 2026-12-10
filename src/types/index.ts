@@ -301,6 +301,8 @@ export interface OrganisationResponse {
   latitude: number | null
   longitude: number | null
   geoFenceRadiusMeters: number | null
+  /** Clinic used for check-in when a user has no assigned clinic; null → first clinic in the list. */
+  defaultClinicId: string | null
   /** The fixed daily Review Session grid, sorted, "HH:mm:ss" — see ReviewSlotResponse. */
   reviewSlotTimes: string[]
   createdAt: string
@@ -321,6 +323,10 @@ export interface UpdateOrganisationRequest {
   latitude?: number
   longitude?: number
   geoFenceRadiusMeters?: number
+  /** Omit to leave unchanged; must be a clinic in this organisation. */
+  defaultClinicId?: string
+  /** True removes the default clinic. */
+  clearDefaultClinic?: boolean
   /** Full replacement of the Review Session daily grid. Omit to leave unchanged; must not be empty. */
   reviewSlotTimes?: string[]
 }

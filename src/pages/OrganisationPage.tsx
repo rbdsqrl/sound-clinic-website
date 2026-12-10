@@ -21,6 +21,7 @@ import { usersApi } from '../api/users'
 import { reviewMeetingsApi } from '../api/reviewMeetings'
 import { skillsApi, languagesApi, propsApi } from '../api/activityLookups'
 import IEPLibraryTab from './patients/IEPLibraryTab'
+import { DefaultClinicCard } from '../components/shared/DefaultClinicCard'
 import { EvidenceSettingsCard } from '../components/shared/EvidenceSettingsCard'
 import { CustomRolesCard } from '../components/shared/CustomRolesCard'
 import { useUrlTab } from '../hooks/useUrlTab'
@@ -1221,6 +1222,7 @@ export default function OrganisationPage() {
       {/* ── Settings tab ────────────────────────────────────────────────────── */}
       {tab === 'settings' && (
         <>
+          <DefaultClinicCard canEdit={canManage} />
           <EvidenceSettingsCard canEdit={canManage} />
           <LeavePolicyCard canEdit={canManage} />
           <CustomRolesCard canEdit={canManage} />
