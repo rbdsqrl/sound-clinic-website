@@ -24,6 +24,7 @@ import AttendanceHoursChart, { type AttendanceHoursDay } from '../../components/
 import { useToast } from '../../hooks/useToast'
 import { getApiError } from '../../lib/apiError'
 import { formatTime, formatDateTimeStr } from '../../lib/format'
+import { CheckInReviewPanel, needsReview } from './CheckInReview'
 import { exportRowsAsCsv, type CsvColumn } from '../../lib/exportCsv'
 import { roleLabel } from '../../components/ui/Badge'
 import { colors, styles, border, surface, accentAlpha, warningAlpha, successAlpha, dangerAlpha } from '../../theme'
@@ -201,8 +202,14 @@ function EditAttendanceModal({ record, onClose }: { record: AttendanceResponse; 
   const unchanged = inTime === toHHmm(record.checkInTime) && outTime === toHHmm(record.checkOutTime)
 
   return (
-    <Modal open title="Correct attendance" onClose={onClose}>
+    <Modal open title={needsReview(record) ? 'Review & correct attendance' : 'Correct attendance'} onClose={onClose}>
       <div className="flex flex-col gap-4">
+        {needsReview(record) && (
+          <div className="pb-4" style={{ borderBottom: `1px solid ${border.divider}` }}>
+            <p className="text-[11px] font-semibold uppercase tracking-wider mb-2" style={{ color: colors.text.dim }}>Review check-in</p>
+            <CheckInReviewPanel record={record} />
+          </div>
+        )}
         <p className="text-sm" style={{ color: colors.text.muted }}>
           <span className="font-semibold" style={{ color: colors.text.primary }}>{record.userFirstName} {record.userLastName}</span>
           {' · '}{new Date(record.attendanceDate + 'T00:00:00').toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
@@ -508,7 +515,7 @@ function EmployeeDetailPanel({ stats, from, to, clinicName, weeklyOffSet, holida
                         style={{ color: colors.accent, background: accentAlpha(0.08) }}
                         title="Correct the login / logout time or working hours"
                       >
-                        <Pencil size={11} /> Edit
+                        <Pencil size={11} /> {needsReview(r) ? 'Review / Edit' : 'Edit'}
                       </button>
                     </div>
                   </div>
