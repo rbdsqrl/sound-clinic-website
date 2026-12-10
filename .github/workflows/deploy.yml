@@ -1,7 +1,10 @@
 name: Build and Deploy to Cloudflare
 
-# Manual only: run from GitHub → Actions → "Build and Deploy to Cloudflare" → Run workflow.
+# Runs on every push to main, and can also be run manually from
+# GitHub → Actions → "Build and Deploy to Cloudflare" → Run workflow.
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
