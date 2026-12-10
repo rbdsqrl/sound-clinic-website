@@ -25,6 +25,7 @@ import InquiriesPage from './pages/inquiries/InquiriesPage'
 import TasksPage from './pages/tasks/TasksPage'
 import FeedPage from './pages/feed/FeedPage'
 import WorkforcePage from './pages/workforce/WorkforcePage'
+import AttendanceReviewPage from './pages/attendance/AttendanceReviewPage'
 import MembersPage from './pages/members/MembersPage'
 import MemberProfilePage from './pages/members/MemberProfilePage'
 import AnalyticsPage from './pages/analytics/AnalyticsPage'
@@ -95,6 +96,7 @@ function AppRoutes() {
         <Route path={ROUTES.tasks}        element={<TasksPage />} />
         <Route path={ROUTES.feed}         element={<FeedPage />} />
         <Route path={ROUTES.workforce}    element={<WorkforcePage />} />
+        <Route path="/attendance/review/:id" element={<AttendanceReviewPage />} />
         <Route path={ROUTES.members}      element={<MembersPage />} />
         <Route path="/members/:id"        element={<MemberProfilePage />} />
         <Route path={ROUTES.analytics}    element={<AnalyticsPage />} />

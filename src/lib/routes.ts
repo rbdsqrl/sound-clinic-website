@@ -19,6 +19,8 @@ export const ROUTES = {
   tasks:              '/tasks',
   feed:               '/feed',
   workforce:          '/workforce',
+  /** Review one unverified check-in (linked from the alert email). */
+  attendanceReview:   (id: string) => `/attendance/review/${id}`,
   /** Deep-link a Workforce tab, e.g. workforceTab('leave-requests') */
   workforceTab:       (tab: string) => `/workforce?tab=${tab}`,
   members:            '/members',

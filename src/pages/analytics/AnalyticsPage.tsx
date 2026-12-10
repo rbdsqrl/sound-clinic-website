@@ -646,10 +646,14 @@ export default function AnalyticsPage() {
                     <tr
                       key={c.patientId}
                       onClick={() => setPatientId(c.patientId)}
-                      className="cursor-pointer transition-colors"
+                      onKeyDown={e => { if (e.key === 'Enter') setPatientId(c.patientId) }}
+                      tabIndex={0}
+                      className="cursor-pointer transition-colors hover:bg-white/5"
                       style={{ borderTop: `1px solid ${border.divider}`, background: patientId === c.patientId ? accentAlpha(0.06) : 'transparent' }}
                     >
-                      <td className="py-2.5 pr-4 font-medium" style={{ color: colors.text.primary }}>{c.patientName}</td>
+                      <td className="py-2.5 pr-4 font-medium">
+                        <span className="underline-offset-2 hover:underline" style={{ color: colors.accent }}>{c.patientName}</span>
+                      </td>
                       <td className="py-2.5 pr-4 text-right" style={{ color: colors.text.primary, fontVariantNumeric: 'tabular-nums' }}>{c.sessionsAttended}</td>
                       <td className="py-2.5 pr-4 text-right" style={{ color: colors.text.muted, fontVariantNumeric: 'tabular-nums' }}>{c.sessionsUpcoming}</td>
                       <td className="py-2.5 pr-4 text-right" style={{ color: colors.text.muted, fontVariantNumeric: 'tabular-nums' }}>{c.sessionsCancelled}</td>
@@ -745,10 +749,14 @@ export default function AnalyticsPage() {
                     <tr
                       key={m.therapistId}
                       onClick={() => setTherapistId(m.therapistId)}
-                      className="cursor-pointer transition-colors"
+                      onKeyDown={e => { if (e.key === 'Enter') setTherapistId(m.therapistId) }}
+                      tabIndex={0}
+                      className="cursor-pointer transition-colors hover:bg-white/5"
                       style={{ borderTop: `1px solid ${border.divider}`, background: therapistId === m.therapistId ? accentAlpha(0.06) : 'transparent' }}
                     >
-                      <td className="py-2.5 pr-4 font-medium" style={{ color: colors.text.primary }}>{m.therapistName}</td>
+                      <td className="py-2.5 pr-4 font-medium">
+                        <span className="underline-offset-2 hover:underline" style={{ color: colors.accent }}>{m.therapistName}</span>
+                      </td>
                       <td className="py-2.5 pr-4" style={{ color: colors.text.muted }}>{m.role.charAt(0) + m.role.slice(1).toLowerCase()}</td>
                       <td className="py-2.5 pr-4 text-right" style={{ color: colors.text.primary, fontVariantNumeric: 'tabular-nums' }}>{m.casesAssigned}</td>
                       <td className="py-2.5 pr-4 text-right" style={{ color: colors.text.muted, fontVariantNumeric: 'tabular-nums' }}>{m.activitiesCreated}</td>
@@ -1468,6 +1476,8 @@ export default function AnalyticsPage() {
             </Panel>
           )}
 
+          {/* Per-session scores belong to one child's plan; pooled across a therapist's cases they mean nothing. */}
+          {tab !== 'members' && (
           <Panel
             title="Score by session"
             subtitle="Every scored session in order, so a single dip stays visible rather than being averaged away."
@@ -1481,6 +1491,7 @@ export default function AnalyticsPage() {
               variant="line"
             />
           </Panel>
+          )}
 
           {activeSeries.reschedules && (
             <Panel
