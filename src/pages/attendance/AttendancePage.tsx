@@ -382,6 +382,9 @@ export default function AttendancePage({ asTab = false }: { asTab?: boolean }) {
         faceDescriptor: checkInScan.descriptor,
         faceModel: userEngine,
         forceCheckIn: force,
+        // Kept by the server only if the face doesn't match — so a failed check-in can be reviewed with the photo.
+        faceImage: checkInScan.snapshot ?? undefined,
+        faceIssues: checkInScan.issuesSeen,
       })
     },
     onSuccess: (data: AttendanceResponse) => {
@@ -601,6 +604,8 @@ export default function AttendancePage({ asTab = false }: { asTab?: boolean }) {
               canvasRef={canvasRef}
               onOpenCamera={startCamera}
               onClose={stopCamera}
+              snapshot={verifyScan.snapshot}
+              onTryAgain={() => { verifyScan.retry(); setFaceMatchStatus('idle') }}
             />
 
             <div className="flex flex-col sm:flex-row gap-3 pt-2">
@@ -719,6 +724,8 @@ export default function AttendancePage({ asTab = false }: { asTab?: boolean }) {
                 canvasRef={canvasRef}
                 onOpenCamera={startCamera}
                 onClose={stopCamera}
+                snapshot={enrollMode ? null : checkInScan.snapshot}
+                onTryAgain={() => { checkInScan.retry(); setFaceMatchStatus('idle'); setShowForceCheckIn(false) }}
                 faceEnrolled={faceEnrolled}
                 onReRegister={() => setEnrollMode(true)}
               />

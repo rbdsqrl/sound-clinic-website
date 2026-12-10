@@ -1610,6 +1610,10 @@ export interface AttendanceResponse {
   /** How far the submitted face was from the enrolled one (smaller = closer); null when no face was checked. */
   faceDistance?: number | null
   faceOverride: boolean
+  /** Why the face check failed at check-in; null unless it failed. */
+  faceFailureReason?: string | null
+  /** JPEG data URL of the face captured when the check failed; null unless it failed. */
+  faceFailureImage?: string | null
   overrideApproved: boolean | null
   overrideReviewedByName: string | null
   overrideReviewedAt: string | null
@@ -1652,6 +1656,10 @@ export interface CheckInRequest {
   /** Which model produced `faceDescriptor` — must match how the person registered. */
   faceModel?: FaceModel
   forceCheckIn?: boolean
+  /** JPEG data URL of the captured face — the server keeps it only if the face doesn't match. */
+  faceImage?: string
+  /** What the camera struggled with during the scan — kept only if the face doesn't match. */
+  faceIssues?: string[]
 }
 
 export interface CheckOutRequest {

@@ -1,8 +1,8 @@
 import { useState, type RefObject } from 'react'
-import { Camera, CheckCircle, AlertTriangle, XCircle, Circle, Loader2, ChevronDown, ChevronRight } from 'lucide-react'
+import { Camera, CheckCircle, AlertTriangle, XCircle, Circle, Loader2, ChevronDown, ChevronRight, RotateCcw } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
-import { colors, successAlpha, dangerAlpha, border } from '../../theme'
-import type { ScanStatus, FaceMatchStatus, ScanChecks } from '../../hooks/useFaceScan'
+import { colors, surface, successAlpha, dangerAlpha, border } from '../../theme'
+import { describeChecks, type ScanStatus, type FaceMatchStatus, type ScanChecks } from '../../hooks/useFaceScan'
 
 interface CameraViewProps {
   mode: 'enroll' | 'checkin' | 'verify'
@@ -25,6 +25,9 @@ interface CameraViewProps {
   canvasRef: RefObject<HTMLCanvasElement>
   onOpenCamera: () => void
   onClose: () => void
+  /** The photo taken when the face was detected — shown with a Try again button so a bad capture can be redone. */
+  snapshot?: string | null
+  onTryAgain?: () => void
   faceEnrolled?: boolean
   onReRegister?: () => void
 }
@@ -124,14 +127,7 @@ function Guidelines({ mode, checks, progress, hasCaptured, modelsLoading, scanEr
   const rowFor = (ok: boolean, bad: boolean): RowState => (ok ? 'ok' : bad ? 'bad' : 'wait')
 
   // Only measured-and-failing things count; "not measured yet" (e.g. distance while no face is in view) is not a failure.
-  const failures: string[] = []
-  if (c?.found === 'bad') failures.push('No face found — centre your face in the outline and look at the camera')
-  if (c?.size === 'far') failures.push('Too far away — move closer until your face fills the outline')
-  if (c?.size === 'close') failures.push('Too close — move back a little so your whole face fits')
-  if (c?.facing === 'turned') failures.push('Turned away — face the camera straight on')
-  if (c?.lighting === 'dark') failures.push('Too dark — face a window or lamp')
-  if (c?.lighting === 'bright') failures.push('Too bright or backlit — don’t sit with a strong light behind you')
-  if (c?.clarity === 'low') failures.push('Picture isn’t clear — hold still and add light on your face')
+  const failures = describeChecks(c)
 
   const showProgress = isEnroll && failures.length === 0 && !!progress && progress.total > 1
 
@@ -210,6 +206,8 @@ export function CameraView({
   canvasRef,
   onOpenCamera,
   onClose,
+  snapshot,
+  onTryAgain,
   faceEnrolled,
   onReRegister,
 }: CameraViewProps) {
@@ -293,6 +291,19 @@ export function CameraView({
               <span style={{ color: colors.text.primary }}>
                 Face captured — click <strong>Save</strong> to Register
               </span>
+            </div>
+          )}
+
+          {/* The captured photo, with a way to redo it */}
+          {!isEnroll && hasCaptured && snapshot && onTryAgain && (
+            <div className="flex items-center gap-3 rounded-xl px-3 py-2.5"
+              style={{ background: surface.filterStrip, border: `1px solid ${border.divider}` }}>
+              <img src={snapshot} alt="Your captured face" className="rounded-lg object-cover flex-shrink-0"
+                style={{ width: 72, height: 54 }} />
+              <p className="text-xs flex-1" style={{ color: colors.text.muted }}>Photo captured. Not a good one?</p>
+              <Button variant="secondary" onClick={onTryAgain}>
+                <RotateCcw size={13} /> Try again
+              </Button>
             </div>
           )}
 

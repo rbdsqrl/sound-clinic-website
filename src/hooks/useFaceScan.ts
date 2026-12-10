@@ -18,6 +18,20 @@ export interface ScanChecks {
 }
 const NO_CHECKS: ScanChecks = { found: 'unknown', size: 'unknown', facing: 'unknown', clarity: 'unknown', lighting: 'unknown' }
 
+/** Plain-language list of what is wrong right now — shown under the camera, and kept with a failed check-in for the manager. */
+export function describeChecks(c: ScanChecks | undefined): string[] {
+  const out: string[] = []
+  if (!c) return out
+  if (c.found === 'bad') out.push('No face found — centre your face in the outline and look at the camera')
+  if (c.size === 'far') out.push('Too far away — move closer until your face fills the outline')
+  if (c.size === 'close') out.push('Too close — move back a little so your whole face fits')
+  if (c.facing === 'turned') out.push('Turned away — face the camera straight on')
+  if (c.lighting === 'dark') out.push('Too dark — face a window or lamp')
+  if (c.lighting === 'bright') out.push('Too bright or backlit — don’t sit with a strong light behind you')
+  if (c.clarity === 'low') out.push('Picture isn’t clear — hold still and add light on your face')
+  return out
+}
+
 interface Options {
   /** Stop once enough samples are collected (enrolment) instead of tracking continuously (check-in / verify). */
   oneShot?: boolean
@@ -52,6 +66,18 @@ function averageDescriptor(list: number[][]): number[] {
   return out.map(v => v / list.length)
 }
 
+let snapCanvas: HTMLCanvasElement | null = null
+/** The current video frame as a small JPEG data URL (≈320px wide) — enough to recognise a face, light enough to store. */
+function snapshotOf(video: HTMLVideoElement): string | null {
+  try {
+    const w = 320, h = Math.round(w * video.videoHeight / video.videoWidth)
+    if (!snapCanvas) snapCanvas = document.createElement('canvas')
+    snapCanvas.width = w; snapCanvas.height = h
+    snapCanvas.getContext('2d')!.drawImage(video, 0, 0, w, h)
+    return snapCanvas.toDataURL('image/jpeg', 0.7)
+  } catch { return null }
+}
+
 let lightCanvas: HTMLCanvasElement | null = null
 /** Average brightness of the whole frame, 0–255 — a tiny downscaled copy, so it costs next to nothing. */
 function frameBrightness(video: HTMLVideoElement): number {
@@ -73,6 +99,7 @@ export function useFaceScan(
   const engine: FaceEngine = options.engine ?? 'dlib'
   const target = options.samples ?? (oneShotOpt ? 5 : 3)
   const stopLoop = useRef<(() => void) | null>(null)
+  const retryLoop = useRef<(() => void) | null>(null)
 
   const [scanStatus, setScanStatus] = useState<ScanStatus>('idle')
   /** The average of the good frames collected — null until there are enough. */
@@ -84,6 +111,10 @@ export function useFaceScan(
   const [checks, setChecks] = useState<ScanChecks>(NO_CHECKS)
   /** Set when the scanner itself keeps failing (not just "no face yet") so the screen can say so instead of sitting silent. */
   const [scanError, setScanError] = useState<string | null>(null)
+  /** A photo of the face when it was detected, to keep if the match fails. Null until a face is captured. */
+  const [snapshot, setSnapshot] = useState<string | null>(null)
+  /** Distinct things the camera complained about since the scan began (or since "try again") — kept with a failed check-in. */
+  const [issuesSeen, setIssuesSeen] = useState<string[]>([])
 
   const stop = useCallback(() => {
     stopLoop.current?.()
@@ -94,6 +125,9 @@ export function useFaceScan(
     setHint('')
     setChecks(NO_CHECKS)
     setScanError(null)
+    setSnapshot(null)
+    setIssuesSeen([])
+    retryLoop.current = null
     setProgress({ done: 0, total: target })
   }, [target])
 
@@ -108,6 +142,8 @@ export function useFaceScan(
     let lastSeenAt = Date.now()
     let failures = 0
     stopLoop.current = () => { cancelled = true; if (timer) clearTimeout(timer) }
+    // "Try again": throw away the captured face and issues so far and scan afresh.
+    retryLoop.current = () => { forget(); seen.clear(); setIssuesSeen([]); lastGoodAt = 0 }
     setScanStatus('scanning')
     setProgress({ done: 0, total: target })
 
@@ -115,13 +151,21 @@ export function useFaceScan(
 
     // Only re-render when something actually changed.
     let lastChecksKey = ''
+    const seen = new Set<string>()
     const publish = (c: ScanChecks) => {
       const key = JSON.stringify(c)
-      if (key !== lastChecksKey) { lastChecksKey = key; setChecks(c) }
+      if (key !== lastChecksKey) {
+        lastChecksKey = key; setChecks(c)
+        const before = seen.size
+        // "No face found" is just the scan starting up; only real adjustments are worth telling a manager.
+        describeChecks({ ...c, found: 'unknown' }).forEach(m => seen.add(m.split(' — ')[0]))
+        if (seen.size !== before) setIssuesSeen([...seen])
+      }
     }
 
     const forget = () => {
       ring = []
+      setSnapshot(null)
       setDescriptor(null)
       setDescriptors([])
       setProgress({ done: 0, total: target })
@@ -181,6 +225,7 @@ export function useFaceScan(
               ring = [...ring, d].slice(-target)
               setProgress({ done: ring.length, total: target })
               if (ring.length >= target) {
+                setSnapshot(snapshotOf(video))
                 setDescriptors(ring)
                 setDescriptor(averageDescriptor(ring))
                 setScanStatus('detected')
@@ -205,5 +250,7 @@ export function useFaceScan(
     return () => stop()
   }, [active, stop, engine]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { scanStatus, descriptor, descriptors, hint, progress, checks, scanError, stop }
+  const retry = useCallback(() => retryLoop.current?.(), [])
+
+  return { scanStatus, descriptor, descriptors, hint, progress, checks, scanError, snapshot, issuesSeen, retry, stop }
 }

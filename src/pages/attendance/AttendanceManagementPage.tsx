@@ -72,6 +72,24 @@ function OverrideBadge({ approved }: { approved: boolean | null }) {
   )
 }
 
+/** Why a check-in's face check failed, with the photo taken at that moment. Renders nothing when there is nothing to show. */
+function FaceFailureDetails({ record }: { record: AttendanceResponse }) {
+  if (!record.faceFailureReason && !record.faceFailureImage) return null
+  return (
+    <div className="mt-2 flex items-start gap-3 rounded-lg px-3 py-2"
+      style={{ background: dangerAlpha(0.06), border: `1px solid ${dangerAlpha(0.2)}` }}>
+      {record.faceFailureImage && (
+        <img src={record.faceFailureImage} alt="Face captured at check-in" className="rounded-md object-cover flex-shrink-0"
+          style={{ width: 96, height: 72 }} />
+      )}
+      <div className="text-xs min-w-0">
+        <p className="font-semibold" style={{ color: colors.status.error }}>Face check failed</p>
+        {record.faceFailureReason && <p className="mt-0.5" style={{ color: colors.text.primary }}>{record.faceFailureReason}</p>}
+      </div>
+    </div>
+  )
+}
+
 // ── Per-employee aggregation ────────────────────────────────────────────────
 
 interface EmployeeStats {
@@ -517,6 +535,7 @@ function EmployeeDetailPanel({ stats, from, to, clinicName, weeklyOffSet, holida
                     )}
                     <CheckInLocation lat={r.checkInLatitude} lon={r.checkInLongitude} distanceMeters={r.checkInDistanceMeters} place={r.clinicName} mismatch={!!r.checkInTime && !r.geoVerified} />
                   </div>
+                  <FaceFailureDetails record={r} />
                 </div>
               ))}
             </div>
@@ -937,6 +956,7 @@ export default function AttendanceManagementPage({ asTab = false }: { asTab?: bo
                     {r.clinicName} · {new Date(r.attendanceDate).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })} · {formatTime(r.checkInTime)}
                   </p>
                   <div className="text-xs mt-1"><CheckInLocation lat={r.checkInLatitude} lon={r.checkInLongitude} distanceMeters={r.checkInDistanceMeters} place={r.clinicName} mismatch={!r.geoVerified} /></div>
+                  <FaceFailureDetails record={r} />
                 </div>
                 <div className="flex gap-2 flex-shrink-0">
                   <Button
