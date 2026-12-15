@@ -1912,7 +1912,7 @@ function UpcomingBirthdays({ birthdays }: { birthdays: UpcomingBirthdayResponse[
             </span>
           </div>
           <div className="flex items-center gap-3">
-            <p className="text-xs" style={{ color: colors.text.muted }}>Next 30 days</p>
+            <p className="text-xs" style={{ color: colors.text.muted }}>Next 7 days</p>
           </div>
         </div>
 

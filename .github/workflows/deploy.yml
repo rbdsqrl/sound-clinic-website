@@ -19,6 +19,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # full history + tags, so release notes can list commits since the last release
 
       - uses: actions/setup-node@v4
         with:
@@ -42,12 +44,25 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # Tag the exact commit that was built and deployed (the real commit on main
-          # checked out above), never a temporary PR merge ref.
+          # Only reached if the deploy succeeded. Tag the exact commit that was deployed.
           SHA="$(git rev-parse HEAD)"
           TAG="v$(date -u +%Y.%m.%d)-${{ github.run_number }}"
-          echo "Tagging $TAG at $SHA"
+          PREV="$(gh release list --limit 1 --json tagName -q '.[0].tagName')"
+
+          # Release notes = the commits since the previous release (not PRs).
+          {
+            echo "## Commits"
+            if [ -n "$PREV" ] && git rev-parse -q --verify "refs/tags/$PREV" >/dev/null; then
+              git log --no-merges --pretty='- %s (`%h`, %an)' "$PREV..$SHA"
+              echo
+              echo "**Full diff:** https://github.com/${{ github.repository }}/compare/$PREV...$TAG"
+            else
+              git log --no-merges -n 20 --pretty='- %s (`%h`, %an)' "$SHA"
+            fi
+          } > release-notes.md
+
+          echo "Tagging $TAG at $SHA (previous release: ${PREV:-none})"
           gh release create "$TAG" \
             --target "$SHA" \
             --title "$TAG" \
-            --generate-notes
+            --notes-file release-notes.md
