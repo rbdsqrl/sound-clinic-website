@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient, useInfiniteQuery } from '@tanstack/react-query'
 import {
   Plus, CheckCircle2, Circle, Clock, MessageSquare, Paperclip,
   ChevronRight, MoreHorizontal, Trash2, X, Upload, FileText, Send,
@@ -385,13 +385,15 @@ function TaskCard({
 
 function KanbanColumn({
   status, label, tasks, canManage, currentUserId, isDragOver,
-  onDragOver, onDragLeave, onDrop, onCardDragStart, onCardOpen, onCardDelete, onAddTask,
+  onDragOver, onDragLeave, onDrop, onCardDragStart, onCardOpen, onCardDelete, onAddTask, footer,
 }: {
   status: TaskStatus; label: string; tasks: TaskResponse[]
   canManage: boolean; currentUserId: string; isDragOver: boolean
   onDragOver: (e: React.DragEvent) => void; onDragLeave: () => void; onDrop: (e: React.DragEvent) => void
   onCardDragStart: (e: React.DragEvent, task: TaskResponse) => void
   onCardOpen: (task: TaskResponse) => void; onCardDelete: (task: TaskResponse) => void; onAddTask?: () => void
+  /** Shown under the cards — the Completed column's "View all completed" link. */
+  footer?: React.ReactNode
 }) {
   const colColor = status === 'OPEN' ? 'var(--color-info)'
     : status === 'IN_PROGRESS' ? 'var(--color-warning)' : 'var(--color-success)'
@@ -432,8 +434,79 @@ function KanbanColumn({
             <p className="text-xs" style={{ color: colors.text.dim }}>No tasks</p>
           </div>
         )}
+        {footer}
       </div>
     </div>
+  )
+}
+
+function ViewAllCompletedButton({ total, onClick }: { total: number; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick}
+      className="w-full rounded-xl py-2 text-xs font-medium transition-colors"
+      style={{ background: accentAlpha(0.06), color: colors.accent }}>
+      View all completed ({total})
+    </button>
+  )
+}
+
+// ── CompletedTasksModal ────────────────────────────────────────────────────────
+
+/** Every completed task, newest first, loaded a page at a time with a title search — the board only keeps the last week. */
+function CompletedTasksModal({ onClose, onOpen }: { onClose: () => void; onOpen: (task: TaskResponse) => void }) {
+  const [search, setSearch] = useState('')
+  const [term, setTerm] = useState('')
+  useEffect(() => {
+    const id = setTimeout(() => setTerm(search.trim()), 300)
+    return () => clearTimeout(id)
+  }, [search])
+
+  const { data, isLoading, isError, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery({
+    queryKey: ['tasks', 'completed', term],
+    queryFn: ({ pageParam }) => tasksApi.completed({ q: term || undefined, page: pageParam, size: 20 }),
+    initialPageParam: 0,
+    getNextPageParam: last => (last.page + 1 < last.totalPages ? last.page + 1 : undefined),
+  })
+  const items = data?.pages.flatMap(p => p.content) ?? []
+  const total = data?.pages[0]?.totalElements ?? 0
+
+  return (
+    <Modal open title={`Completed tasks${data ? ` (${total})` : ''}`} onClose={onClose} size="lg">
+      <Input placeholder="Search completed tasks" value={search} onChange={e => setSearch(e.target.value)} />
+      <div className="flex flex-col gap-2 mt-3 max-h-[60vh] overflow-y-auto">
+        {isLoading ? (
+          <p className="text-xs py-6 text-center" style={{ color: colors.text.dim }}>Loading…</p>
+        ) : isError ? (
+          <p className="text-xs py-6 text-center" style={{ color: colors.text.dim }}>Could not load completed tasks.</p>
+        ) : items.length === 0 ? (
+          <p className="text-xs py-6 text-center" style={{ color: colors.text.dim }}>
+            {term ? 'No completed tasks match your search.' : 'No completed tasks yet.'}
+          </p>
+        ) : items.map(t => (
+          <button key={t.id} type="button" onClick={() => onOpen(t)}
+            className="w-full text-left rounded-xl px-3 py-2.5 flex items-center gap-3 transition-colors"
+            style={{ background: surface.filterStrip }}
+            onMouseEnter={e => (e.currentTarget as HTMLElement).style.background = accentAlpha(0.08)}
+            onMouseLeave={e => (e.currentTarget as HTMLElement).style.background = surface.filterStrip}>
+            <CheckCircle2 size={14} style={{ color: 'var(--color-success)', flexShrink: 0 }} />
+            <span className="flex-1 min-w-0">
+              <span className="block text-sm font-medium truncate" style={{ color: colors.text.primary }}>{t.title}</span>
+              <span className="block text-xs truncate" style={{ color: colors.text.muted }}>
+                {t.assignees.map(a => a.firstName).join(', ') || 'Unassigned'}
+              </span>
+            </span>
+            {(t.completedAt ?? t.updatedAt) && (
+              <span className="text-xs flex-shrink-0" style={{ color: colors.text.dim }}>
+                {format(parseISO((t.completedAt ?? t.updatedAt)!), 'MMM d, yyyy')}
+              </span>
+            )}
+          </button>
+        ))}
+        {hasNextPage && (
+          <Button variant="ghost" loading={isFetchingNextPage} onClick={() => fetchNextPage()}>Load more</Button>
+        )}
+      </div>
+    </Modal>
   )
 }
 
@@ -1121,9 +1194,16 @@ export default function TasksPage() {
   const [dragOverCol, setDragOverCol]   = useState<TaskStatus | null>(null)
   const draggingId = useRef<string | null>(null)
 
+  const [showCompleted, setShowCompleted] = useState(false)
+
+  // The board holds open / in-progress tasks and the last week of completed ones; older completed tasks live behind "View all completed".
   const { data: tasks = [], isLoading } = useQuery({
     queryKey: ['tasks'],
-    queryFn: tasksApi.list,
+    queryFn: () => tasksApi.board(7),
+  })
+  const { data: completedTotal = 0 } = useQuery({
+    queryKey: ['tasks', 'completed-count'],
+    queryFn: () => tasksApi.completed({ size: 1 }).then(r => r.totalElements),
   })
 
   const statusMut = useMutation({
@@ -1134,6 +1214,7 @@ export default function TasksPage() {
         prev?.map(t => t.id === updated.id ? updated : t) ?? [])
       if (selectedTask?.id === updated.id) setSelectedTask(updated)
       qc.invalidateQueries({ queryKey: ['task-logs', updated.id] })
+      qc.invalidateQueries({ queryKey: ['tasks'] })   // the board's recent window and the completed archive both shift
     },
     onError: (err) => toast(getApiError(err, 'Failed to update task'), 'error'),
   })
@@ -1240,7 +1321,8 @@ export default function TasksPage() {
             onCardDragStart={handleDragStart}
             onCardOpen={setSelectedTask}
             onCardDelete={t => deleteMut.mutate(t.id)}
-            onAddTask={() => setShowCreate(true)} />
+            onAddTask={() => setShowCreate(true)}
+            footer={col.status === 'COMPLETED' && completedTotal > 0 ? <ViewAllCompletedButton total={completedTotal} onClick={() => setShowCompleted(true)} /> : undefined} />
         ))}
       </div>
 
@@ -1264,6 +1346,9 @@ export default function TasksPage() {
           })}
         </div>
 
+        {mobileTab === 'COMPLETED' && completedTotal > 0 && (
+          <div className="mb-3"><ViewAllCompletedButton total={completedTotal} onClick={() => setShowCompleted(true)} /></div>
+        )}
         {mobileVisible.length === 0 ? (
           <div className="flex flex-col items-center py-12 gap-2">
             <CheckCircle2 size={32} style={{ color: colors.text.dim }} />
@@ -1325,6 +1410,9 @@ export default function TasksPage() {
       </div>
 
       {showCreate && <CreateTaskModal onClose={() => setShowCreate(false)} />}
+      {showCompleted && (
+        <CompletedTasksModal onClose={() => setShowCompleted(false)} onOpen={t => setSelectedTask(t)} />
+      )}
       {selectedTask && (
         <TaskDetailModal task={selectedTask} canManage={canManage} currentUserId={user?.id ?? ''}
           onClose={() => setSelectedTask(null)}

@@ -18,6 +18,19 @@ export const tasksApi = {
       .then(r => r.data.data.content),
 
   /**
+   * The Tasks board — every open / in-progress task plus only the completed ones finished in the last
+   * `completedWithinDays` days, so the Completed column stays short. Older ones come from `completed`.
+   */
+  board: (completedWithinDays = 7) =>
+    client.get<ApiResponse<PagedResponse<TaskResponse>>>('/tasks', { params: { size: 1000, completedWithinDays } })
+      .then(r => r.data.data.content),
+
+  /** Completed tasks, most recently finished first — the archive behind the board's "View all completed". */
+  completed: (params: { q?: string; page?: number; size?: number } = {}) =>
+    client.get<ApiResponse<PagedResponse<TaskResponse>>>('/tasks/completed', { params })
+      .then(r => r.data.data),
+
+  /**
    * Paginated tasks — powers the Dashboard's "My Tasks" preview and its "View all" fetch.
    * Defaults to newest first. `mine` scopes to tasks assigned to the caller; `status` is a
    * comma-separated status filter (e.g. 'OPEN,IN_PROGRESS').

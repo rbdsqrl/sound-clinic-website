@@ -3,7 +3,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   CheckCircle, XCircle, ClipboardList, AlertTriangle, Clock,
-  CalendarCheck, CalendarX, Fingerprint, Timer, ArrowLeft, ChevronLeft, ChevronRight, Pencil, MapPin, Download, Building2,
+  CalendarCheck, CalendarX, Fingerprint, Timer, ArrowLeft, ChevronLeft, ChevronRight, Pencil, MapPin, Download, Building2, ScanFace,
 } from 'lucide-react'
 import { eachDayOfInterval, format as formatDate, parseISO } from 'date-fns'
 import { attendanceApi } from '../../api/attendance'
@@ -153,6 +153,46 @@ const fromMinutes = (mins: number) =>
   `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`
 /** A time on the record's own day, as the ISO instant the server stores. */
 const atDay = (date: string, hhmm: string) => new Date(`${date}T${hhmm}:00`).toISOString()
+
+/** The manual corrections made to one attendance record, newest first. Opened from the pencil mark in the punch report. */
+function EditHistoryModal({ record, onClose }: { record: AttendanceResponse; onClose: () => void }) {
+  const { data: history = [], isLoading, isError } = useQuery({
+    queryKey: ['attendance-history', record.id],
+    queryFn: () => attendanceApi.history(record.id),
+  })
+  return (
+    <Modal open title="Edit history" onClose={onClose}>
+      <p className="text-sm mb-3" style={{ color: colors.text.muted }}>
+        <span className="font-semibold" style={{ color: colors.text.primary }}>{record.userFirstName} {record.userLastName}</span>
+        {' · '}{new Date(record.attendanceDate + 'T00:00:00').toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+      </p>
+      {isLoading ? (
+        <p className="text-xs" style={{ color: colors.text.dim }}>Loading…</p>
+      ) : isError ? (
+        <p className="text-xs" style={{ color: colors.text.dim }}>Could not load the edit history.</p>
+      ) : history.length === 0 ? (
+        <p className="text-xs" style={{ color: colors.text.dim }}>This record has not been edited.</p>
+      ) : (
+        <div className="flex flex-col gap-2 max-h-80 overflow-y-auto">
+          {history.map((h: AttendanceEditEntry) => (
+            <div key={h.id} className="rounded-lg px-3 py-2 text-xs" style={{ background: surface.filterStrip }}>
+              <p className="font-medium" style={{ color: colors.text.primary }}>
+                {formatDateTimeStr(h.editedAt)}{h.editedByName ? ` · ${h.editedByName}` : ''}
+              </p>
+              {h.changes.map(c => (
+                <p key={c.field} style={{ color: colors.text.muted }}>{c.field}: {c.from} → {c.to}</p>
+              ))}
+              {h.note && <p style={{ color: colors.text.dim }}>“{h.note}”</p>}
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="flex justify-end mt-5 pt-4" style={{ borderTop: `1px solid ${border.divider}` }}>
+        <Button variant="ghost" onClick={onClose}>Close</Button>
+      </div>
+    </Modal>
+  )
+}
 
 /**
  * Business Owner only: correct a record's login / logout time or its working hours. The hours and the two times move
@@ -566,7 +606,7 @@ const punchTime = (iso: string) => formatDate(new Date(iso), PUNCH_FMT)
  * with no record says why — holiday, weekly off, leave — or shows a dash for absent. The employee and role columns stay
  * put while the days scroll sideways; clicking a time opens that record to correct, clicking the name opens the employee.
  */
-function PunchReport({ rows, from, to, weeklyOffSet, holidayNames, leaves, clinicMap, onOpenEmployee, onEditRecord }: {
+function PunchReport({ rows, from, to, weeklyOffSet, holidayNames, leaves, clinicMap, onOpenEmployee, onEditRecord, onViewHistory }: {
   rows: EmployeeStats[]
   from: string
   to: string
@@ -576,6 +616,7 @@ function PunchReport({ rows, from, to, weeklyOffSet, holidayNames, leaves, clini
   clinicMap: Record<string, string>
   onOpenEmployee: (memberId: string) => void
   onEditRecord: (record: AttendanceResponse) => void
+  onViewHistory: (record: AttendanceResponse) => void
 }) {
   const days = useMemo(() => eachDayOfInterval({ start: parseISO(from), end: parseISO(to) }).reverse(), [from, to])
   const todayKey = formatDate(new Date(), 'yyyy-MM-dd')
@@ -602,6 +643,7 @@ function PunchReport({ rows, from, to, weeklyOffSet, holidayNames, leaves, clini
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px]" style={{ color: colors.text.muted }}>
           <span className="flex items-center gap-1"><AlertTriangle size={11} style={{ color: colors.status.warning }} /> No logout recorded</span>
           <span className="flex items-center gap-1"><MapPin size={11} style={{ color: colors.status.warning }} /> Outside geo-fence</span>
+          <span className="flex items-center gap-1"><ScanFace size={11} style={{ color: colors.status.warning }} /> Face not matched</span>
           <span className="flex items-center gap-1"><Pencil size={10} style={{ color: colors.text.dim }} /> Edited</span>
           <span style={{ color: colors.text.dim }}>Click a time to correct it</span>
         </div>
@@ -657,6 +699,7 @@ function PunchReport({ rows, from, to, weeklyOffSet, holidayNames, leaves, clini
                     if (rec?.checkInTime) {
                       const missingOut = !rec.checkOutTime && date < todayKey
                       const offGeo = !rec.geoVerified
+                      const faceMismatch = !rec.faceVerified
                       return (
                         <td key={date} className="p-0 align-top" style={{ ...cellStyle, background: missingOut ? warningAlpha(0.10) : undefined }}>
                           <button
@@ -667,6 +710,7 @@ function PunchReport({ rows, from, to, weeklyOffSet, holidayNames, leaves, clini
                               rec.clinicName,
                               missingOut ? 'No logout recorded' : undefined,
                               offGeo ? 'Check-in was outside the geo-fence' : undefined,
+                              faceMismatch ? 'Face did not match' : undefined,
                               rec.manuallyEdited ? 'Times were corrected by hand' : undefined,
                               'Click to correct',
                             ].filter(Boolean).join(' · ')}
@@ -677,7 +721,21 @@ function PunchReport({ rows, from, to, weeklyOffSet, holidayNames, leaves, clini
                               {punchTime(rec.checkInTime)}
                               {missingOut && <AlertTriangle size={13} style={{ color: colors.status.warning }} />}
                               {offGeo && <MapPin size={12} style={{ color: colors.status.warning }} />}
-                              {rec.manuallyEdited && <Pencil size={10} style={{ color: colors.text.dim }} />}
+                              {faceMismatch && <ScanFace size={12} style={{ color: colors.status.warning }} />}
+                              {rec.manuallyEdited && (
+                                <span
+                                  role="button"
+                                  tabIndex={0}
+                                  title="View edit history"
+                                  aria-label="View edit history"
+                                  onClick={e => { e.stopPropagation(); onViewHistory(rec) }}
+                                  onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); onViewHistory(rec) } }}
+                                  className="inline-flex items-center justify-center rounded p-1 -m-0.5 cursor-pointer no-underline transition-colors hover:bg-white/10"
+                                  style={{ color: colors.accent, background: accentAlpha(0.12) }}
+                                >
+                                  <Pencil size={11} />
+                                </span>
+                              )}
                             </span>
                             {rec.checkOutTime ? (
                               <span className="block text-xs tabular-nums underline mt-0.5" style={{ color: colors.text.primary }}>{punchTime(rec.checkOutTime)}</span>
@@ -752,6 +810,7 @@ export default function AttendanceManagementPage({ asTab = false }: { asTab?: bo
   // Therapists by default — the group whose attendance is checked most; '' shows every office role.
   const [roleFilter, setRoleFilter] = useState<Role | ''>('THERAPIST')
   const [editingRecord, setEditingRecord] = useState<AttendanceResponse | null>(null)
+  const [historyRecord, setHistoryRecord] = useState<AttendanceResponse | null>(null)
 
   useEffect(() => {
     const t = setTimeout(() => setFrom(fromDraft), 600)
@@ -1021,10 +1080,12 @@ export default function AttendanceManagementPage({ asTab = false }: { asTab?: bo
           clinicMap={clinicMap}
           onOpenEmployee={setSelectedId}
           onEditRecord={setEditingRecord}
+          onViewHistory={setHistoryRecord}
         />
       )}
 
       {editingRecord && <EditAttendanceModal record={editingRecord} onClose={() => setEditingRecord(null)} />}
+      {historyRecord && <EditHistoryModal record={historyRecord} onClose={() => setHistoryRecord(null)} />}
     </div>
   )
 }
