@@ -1639,6 +1639,9 @@ export interface AttendanceEditEntry {
   id: string
   editedById: string | null
   editedByName: string | null
+  /** e.g. "Business Owner". */
+  editedByRole?: string | null
+  editedByEmail?: string | null
   editedAt: string
   note: string | null
   changes: { field: string; from: string; to: string }[]

@@ -154,6 +154,12 @@ const fromMinutes = (mins: number) =>
 /** A time on the record's own day, as the ISO instant the server stores. */
 const atDay = (date: string, hhmm: string) => new Date(`${date}T${hhmm}:00`).toISOString()
 
+/**
+ * A value from an edit-history entry. Login / logout times are stored as exact instants (ISO-8601) and shown here in the
+ * viewer's own timezone; entries saved before that were already formatted text and pass through unchanged.
+ */
+const historyValue = (v: string) => (/^\d{4}-\d{2}-\d{2}T/.test(v) ? formatDateTimeStr(v) : v)
+
 /** The manual corrections made to one attendance record, newest first. Opened from the pencil mark in the punch report. */
 function EditHistoryModal({ record, onClose }: { record: AttendanceResponse; onClose: () => void }) {
   const { data: history = [], isLoading, isError } = useQuery({
@@ -177,10 +183,14 @@ function EditHistoryModal({ record, onClose }: { record: AttendanceResponse; onC
           {history.map((h: AttendanceEditEntry) => (
             <div key={h.id} className="rounded-lg px-3 py-2 text-xs" style={{ background: surface.filterStrip }}>
               <p className="font-medium" style={{ color: colors.text.primary }}>
-                {formatDateTimeStr(h.editedAt)}{h.editedByName ? ` · ${h.editedByName}` : ''}
+                {formatDateTimeStr(h.editedAt)}
+              </p>
+              <p style={{ color: colors.text.muted }}>
+                Edited by {h.editedByName ?? 'an unknown user'}{h.editedByRole ? ` (${h.editedByRole})` : ''}
+                {h.editedByEmail ? ` · ${h.editedByEmail}` : ''}
               </p>
               {h.changes.map(c => (
-                <p key={c.field} style={{ color: colors.text.muted }}>{c.field}: {c.from} → {c.to}</p>
+                <p key={c.field} style={{ color: colors.text.muted }}>{c.field}: {historyValue(c.from)} → {historyValue(c.to)}</p>
               ))}
               {h.note && <p style={{ color: colors.text.dim }}>“{h.note}”</p>}
             </div>
@@ -281,10 +291,14 @@ function EditAttendanceModal({ record, onClose }: { record: AttendanceResponse; 
               {history.map((h: AttendanceEditEntry) => (
                 <div key={h.id} className="rounded-lg px-3 py-2 text-xs" style={{ background: surface.filterStrip }}>
                   <p className="font-medium" style={{ color: colors.text.primary }}>
-                    {formatDateTimeStr(h.editedAt)}{h.editedByName ? ` · ${h.editedByName}` : ''}
+                    {formatDateTimeStr(h.editedAt)}
+                  </p>
+                  <p style={{ color: colors.text.muted }}>
+                    Edited by {h.editedByName ?? 'an unknown user'}{h.editedByRole ? ` (${h.editedByRole})` : ''}
+                    {h.editedByEmail ? ` · ${h.editedByEmail}` : ''}
                   </p>
                   {h.changes.map(c => (
-                    <p key={c.field} style={{ color: colors.text.muted }}>{c.field}: {c.from} → {c.to}</p>
+                    <p key={c.field} style={{ color: colors.text.muted }}>{c.field}: {historyValue(c.from)} → {historyValue(c.to)}</p>
                   ))}
                   {h.note && <p style={{ color: colors.text.dim }}>“{h.note}”</p>}
                 </div>
