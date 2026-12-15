@@ -154,11 +154,42 @@ const fromMinutes = (mins: number) =>
 /** A time on the record's own day, as the ISO instant the server stores. */
 const atDay = (date: string, hhmm: string) => new Date(`${date}T${hhmm}:00`).toISOString()
 
+const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T/
+
 /**
- * A value from an edit-history entry. Login / logout times are stored as exact instants (ISO-8601) and shown here in the
- * viewer's own timezone; entries saved before that were already formatted text and pass through unchanged.
+ * One edit-history entry: who made it and when, then what changed. Login / logout times are stored as exact instants and
+ * drawn here in the viewer's own timezone — as a clock time only, unless the day differs from the record's own day.
+ * Hours that did not change (or are blank on both sides) are left out.
  */
-const historyValue = (v: string) => (/^\d{4}-\d{2}-\d{2}T/.test(v) ? formatDateTimeStr(v) : v)
+function EditHistoryEntry({ entry, recordDate }: { entry: AttendanceEditEntry; recordDate: string }) {
+  const show = (v: string) => {
+    if (!ISO_INSTANT.test(v)) return v
+    const d = parseISO(v)
+    return formatDate(d, formatDate(d, 'yyyy-MM-dd') === recordDate ? 'h:mm a' : 'd MMM, h:mm a')
+  }
+  const rows = entry.changes.filter(c => c.from !== c.to && !(c.from === '—' && c.to === '—'))
+  return (
+    <div className="rounded-lg px-3 py-2.5 text-xs flex flex-col gap-1.5" style={{ background: surface.filterStrip }}>
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="font-semibold text-[13px]" style={{ color: colors.text.primary }}
+          title={entry.editedByEmail ?? undefined}>
+          {entry.editedByName ?? 'Unknown user'}
+          {entry.editedByRole && <span className="font-normal" style={{ color: colors.text.dim }}> · {entry.editedByRole}</span>}
+        </p>
+        <p className="flex-shrink-0 whitespace-nowrap" style={{ color: colors.text.dim }}>{formatDateTimeStr(entry.editedAt)}</p>
+      </div>
+      {rows.map(c => (
+        <div key={c.field} className="flex items-baseline gap-3">
+          <span className="w-24 flex-shrink-0" style={{ color: colors.text.dim }}>{c.field}</span>
+          <span className="tabular-nums" style={{ color: colors.text.dim, textDecoration: c.from === '—' ? undefined : 'line-through' }}>{show(c.from)}</span>
+          <span style={{ color: colors.text.dim }}>→</span>
+          <span className="tabular-nums font-medium" style={{ color: colors.text.primary }}>{show(c.to)}</span>
+        </div>
+      ))}
+      {entry.note && <p className="italic" style={{ color: colors.text.muted }}>“{entry.note}”</p>}
+    </div>
+  )
+}
 
 /** The manual corrections made to one attendance record, newest first. Opened from the pencil mark in the punch report. */
 function EditHistoryModal({ record, onClose }: { record: AttendanceResponse; onClose: () => void }) {
@@ -181,19 +212,7 @@ function EditHistoryModal({ record, onClose }: { record: AttendanceResponse; onC
       ) : (
         <div className="flex flex-col gap-2 max-h-80 overflow-y-auto">
           {history.map((h: AttendanceEditEntry) => (
-            <div key={h.id} className="rounded-lg px-3 py-2 text-xs" style={{ background: surface.filterStrip }}>
-              <p className="font-medium" style={{ color: colors.text.primary }}>
-                {formatDateTimeStr(h.editedAt)}
-              </p>
-              <p style={{ color: colors.text.muted }}>
-                Edited by {h.editedByName ?? 'an unknown user'}{h.editedByRole ? ` (${h.editedByRole})` : ''}
-                {h.editedByEmail ? ` · ${h.editedByEmail}` : ''}
-              </p>
-              {h.changes.map(c => (
-                <p key={c.field} style={{ color: colors.text.muted }}>{c.field}: {historyValue(c.from)} → {historyValue(c.to)}</p>
-              ))}
-              {h.note && <p style={{ color: colors.text.dim }}>“{h.note}”</p>}
-            </div>
+            <EditHistoryEntry key={h.id} entry={h} recordDate={record.attendanceDate} />
           ))}
         </div>
       )}
@@ -289,19 +308,7 @@ function EditAttendanceModal({ record, onClose }: { record: AttendanceResponse; 
           ) : (
             <div className="flex flex-col gap-2 max-h-48 overflow-y-auto">
               {history.map((h: AttendanceEditEntry) => (
-                <div key={h.id} className="rounded-lg px-3 py-2 text-xs" style={{ background: surface.filterStrip }}>
-                  <p className="font-medium" style={{ color: colors.text.primary }}>
-                    {formatDateTimeStr(h.editedAt)}
-                  </p>
-                  <p style={{ color: colors.text.muted }}>
-                    Edited by {h.editedByName ?? 'an unknown user'}{h.editedByRole ? ` (${h.editedByRole})` : ''}
-                    {h.editedByEmail ? ` · ${h.editedByEmail}` : ''}
-                  </p>
-                  {h.changes.map(c => (
-                    <p key={c.field} style={{ color: colors.text.muted }}>{c.field}: {historyValue(c.from)} → {historyValue(c.to)}</p>
-                  ))}
-                  {h.note && <p style={{ color: colors.text.dim }}>“{h.note}”</p>}
-                </div>
+                <EditHistoryEntry key={h.id} entry={h} recordDate={record.attendanceDate} />
               ))}
             </div>
           )}
