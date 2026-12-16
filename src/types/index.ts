@@ -25,6 +25,8 @@ export type PatientStage =
   | 'DISCHARGED'
 
 // ── Inquiry ────────────────────────────────────────────────────────────────────
+export type InquiryLostReason = 'PRICE' | 'LOCATION' | 'WENT_ELSEWHERE' | 'NOT_INTERESTED' | 'NO_RESPONSE' | 'OTHER'
+
 export interface InquiryResponse {
   id: string
   orgId: string | null
@@ -38,6 +40,10 @@ export interface InquiryResponse {
   adminNotes: string | null
   appointmentDate: string | null
   appointmentNotes: string | null
+  assignedTo: string | null
+  /** yyyy-MM-dd */
+  followUpDate: string | null
+  lostReason: InquiryLostReason | null
   createdAt: string
   updatedAt: string
 }
@@ -70,6 +76,33 @@ export interface UpdateInquiryRequest {
   appointmentDate?: string        // ISO string — set appointment
   appointmentNotes?: string
   clearAppointment?: boolean      // explicitly clear appointment
+  // contact details (blank email clears it)
+  name?: string
+  phone?: string
+  email?: string
+  reason?: string
+  preferredTime?: PreferredTime
+  assignedTo?: string
+  clearAssignee?: boolean
+  followUpDate?: string           // yyyy-MM-dd
+  clearFollowUp?: boolean
+  lostReason?: InquiryLostReason
+}
+
+export interface InquiryAssignee {
+  id: string
+  firstName: string
+  lastName: string
+  role: Role
+}
+
+/** Other inquiries / accounts sharing this inquiry's phone number or email. */
+export interface InquiryMatchesResponse {
+  inquiries: { id: string; name: string; status: InquiryStatus; createdAt: string; matchedOn: string }[]
+  accounts: {
+    userId: string; name: string; role: string; matchedOn: string
+    patients: { id: string; name: string }[]
+  }[]
 }
 
 export type InquiryLogType =
@@ -124,6 +157,8 @@ export interface InquiryAnalyticsResponse {
   readyToConvertCount: number
   countByStatus: Partial<Record<InquiryStatus, number>>
   bySource: InquirySourceBreakdown[]
+  /** Why dropped / discontinued inquiries were lost: reason → count (UNSPECIFIED when not recorded) */
+  lostReasons: Record<string, number>
 }
 
 /** Per-channel volume and conversion — a walk-in converts very differently from a web lead. */
@@ -151,6 +186,7 @@ export interface NextActionRequest {
   notes?: string
   appointmentDate?: string    // ISO — required for APPOINTMENT_BOOKED / SCHEDULE_FOLLOWUP
   appointmentNotes?: string
+  lostReason?: InquiryLostReason  // recorded when the outcome drops the inquiry
 }
 
 // ── Auth ───────────────────────────────────────────────────────────────────────

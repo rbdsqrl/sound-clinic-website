@@ -22,6 +22,7 @@ import MyChildrenPage from './pages/patients/MyChildrenPage'
 import AvailabilityPage from './pages/availability/AvailabilityPage'
 import CalendarPage from './pages/calendar/CalendarPage'
 import InquiriesPage from './pages/inquiries/InquiriesPage'
+import InquiryDetailPage from './pages/inquiries/InquiryDetailPage'
 import TasksPage from './pages/tasks/TasksPage'
 import FeedPage from './pages/feed/FeedPage'
 import WorkforcePage from './pages/workforce/WorkforcePage'
@@ -93,6 +94,7 @@ function AppRoutes() {
         <Route path={ROUTES.calendar}     element={<CalendarPage />} />
         <Route path={ROUTES.availability} element={<AvailabilityPage />} />
         <Route path={ROUTES.inquiries}    element={<InquiriesPage />} />
+        <Route path="/inquiry/:id"        element={<InquiryDetailPage />} />
         <Route path={ROUTES.tasks}        element={<TasksPage />} />
         <Route path={ROUTES.feed}         element={<FeedPage />} />
         <Route path={ROUTES.workforce}    element={<WorkforcePage />} />

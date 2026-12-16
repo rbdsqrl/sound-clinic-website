@@ -145,7 +145,9 @@ src/
     ├── inquiries/
     │   ├── ActionModal.tsx          # Modal for inquiry actions
     │   ├── CalendarView.tsx         # Calendar view for inquiries
-    │   ├── InquiriesPage.tsx        # List and manage inquiries
+    │   ├── InquiriesPage.tsx        # List and manage inquiries (opens a row on /inquiry/:id)
+    │   ├── InquiryDetailPage.tsx    # /inquiry/:id — full inquiry page: edit contact, assignee, follow-up date, lost reason, duplicate banner, previous/next
+    │   ├── inquiryMeta.ts           # lost-reason labels, open statuses, follow-up badge logic
     │   └── MiniCalendar.tsx         # Mini calendar component
     │
     ├── leave/

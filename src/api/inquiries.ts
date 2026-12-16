@@ -12,6 +12,8 @@ import type {
   ConvertInquiryResponse,
   NextActionRequest,
   InquiryStatus,
+  InquiryAssignee,
+  InquiryMatchesResponse,
 } from '../types'
 
 import { publicClient } from './client'
@@ -30,6 +32,18 @@ export const inquiriesApi = {
     client.get<ApiResponse<InquiryResponse[]>>('/inquiries', {
       params: status ? { status } : {},
     }).then(r => r.data.data),
+
+  /** Get one inquiry by id */
+  getOne: (id: string) =>
+    client.get<ApiResponse<InquiryResponse>>(`/inquiries/${id}`).then(r => r.data.data),
+
+  /** Staff an inquiry can be assigned to */
+  getAssignees: () =>
+    client.get<ApiResponse<InquiryAssignee[]>>('/inquiries/assignees').then(r => r.data.data),
+
+  /** Other inquiries / accounts sharing this one's phone or email */
+  getMatches: (id: string) =>
+    client.get<ApiResponse<InquiryMatchesResponse>>(`/inquiries/${id}/matches`).then(r => r.data.data),
 
   /** Update inquiry status, notes, and/or appointment */
   update: (id: string, data: UpdateInquiryRequest) =>

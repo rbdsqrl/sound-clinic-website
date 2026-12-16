@@ -11,7 +11,8 @@ import { Button } from '../../components/ui/Button'
 import { useToast } from '../../hooks/useToast'
 import { getApiError } from '../../lib/apiError'
 import { colors, border, surface, styles, accentAlpha, dangerAlpha, paletteStyle } from '../../theme'
-import type { InquiryResponse, InquiryStatus, InquiryActionOutcome } from '../../types'
+import type { InquiryResponse, InquiryStatus, InquiryActionOutcome, InquiryLostReason } from '../../types'
+import { LOST_REASONS, LOST_REASON_LABEL } from './inquiryMeta'
 import { MiniCalendar } from './MiniCalendar'
 import { ROUTES } from '../../lib/routes'
 
@@ -240,10 +241,12 @@ export function ActionModal({
   const [apptTime,     setApptTime]     = useState<string | null>(null)
   const [apptNotes,    setApptNotes]    = useState('')
   const [actionError,  setActionError]  = useState<string | null>(null)
+  const [lostReason,   setLostReason]   = useState<InquiryLostReason | ''>('')
 
   const selectedOutcome = config?.outcomes.find(o => o.id === selected)
   const needsAppt       = selectedOutcome?.requiresAppointment ?? false
   const isConvert       = selectedOutcome?.isConvert ?? false
+  const dropsInquiry    = selected === 'DROPPED' || selected === 'CANCELLED'
 
   const mutation = useMutation({
     mutationFn: () => {
@@ -258,10 +261,13 @@ export function ActionModal({
         notes: notes || undefined,
         appointmentDate,
         appointmentNotes: apptNotes || undefined,
+        lostReason: dropsInquiry && lostReason ? lostReason : undefined,
       })
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['inquiries'] })
+      qc.invalidateQueries({ queryKey: ['inquiries-analytics'] })
+      qc.invalidateQueries({ queryKey: ['inquiry', inquiry.id] })
       qc.invalidateQueries({ queryKey: ['inquiry-logs', inquiry.id] })
       toast('Updated', 'success')
       onClose()
@@ -379,6 +385,22 @@ export function ActionModal({
                 <input className="form-input w-full" value={apptNotes}
                   onChange={e => setApptNotes(e.target.value)}
                   placeholder="e.g. bring previous audiogram reports" />
+              </div>
+            </div>
+          )}
+
+          {/* Why it was lost — feeds the analytics */}
+          {dropsInquiry && (
+            <div>
+              <label className="form-label">Reason (optional)</label>
+              <div className="flex flex-wrap gap-1.5">
+                {LOST_REASONS.map(r => (
+                  <button key={r} type="button" onClick={() => setLostReason(lostReason === r ? '' : r)}
+                    className="px-3 py-1.5 rounded-full text-xs font-medium transition-all"
+                    style={lostReason === r ? styles.filterTabActive : styles.filterTabInactive}>
+                    {LOST_REASON_LABEL[r]}
+                  </button>
+                ))}
               </div>
             </div>
           )}

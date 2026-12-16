@@ -16,6 +16,8 @@ export const ROUTES = {
   calendar:           '/calendar',
   availability:       '/availability',
   inquiries:          '/inquiries',
+  /** One inquiry (linked from the inquiry reminder email). */
+  inquiry:            (id: string) => `/inquiry/${id}`,
   tasks:              '/tasks',
   feed:               '/feed',
   workforce:          '/workforce',

@@ -22,6 +22,7 @@ import { PageLoader } from '../../components/ui/Spinner'
 import { useToast } from '../../hooks/useToast'
 import { getApiError } from '../../lib/apiError'
 import { formatDateStr, formatDateTimeStr } from '../../lib/format'
+import { ROUTES } from '../../lib/routes'
 import { useAuth } from '../../contexts/AuthContext'
 import { colors, styles, border, surface, accentAlpha, warningAlpha, paletteStyle, borderAlpha } from '../../theme'
 import type {
@@ -34,10 +35,11 @@ import { MiniCalendar } from './MiniCalendar'
 import { CalendarView } from './CalendarView'
 import { AddAppointmentModal } from './AddAppointmentModal'
 import { TIME_SLOTS } from './timeSlots'
+import { followUpInfo, LOST_REASON_LABEL } from './inquiryMeta'
 
 // ── Status metadata ────────────────────────────────────────────────────────────
 
-const STATUS_META: Record<InquiryStatus, {
+export const STATUS_META: Record<InquiryStatus, {
   label: string
   icon: React.ElementType
   style: React.CSSProperties
@@ -52,7 +54,7 @@ const STATUS_META: Record<InquiryStatus, {
   DROPPED:                { label: 'Dropped',                icon: XCircle,        style: paletteStyle('slate',  0.12) },
 }
 
-const LOG_META: Record<InquiryLogType, { label: string; icon: React.ElementType; color: string }> = {
+export const LOG_META: Record<InquiryLogType, { label: string; icon: React.ElementType; color: string }> = {
   CALL:                    { label: 'Call',                   icon: PhoneCall,        color: '#1A73E8' },
   EMAIL:                   { label: 'Email',                  icon: AtSign,           color: '#7C5CBF' },
   WHATSAPP:                { label: 'WhatsApp',               icon: MessageCircle,    color: '#25D366' },
@@ -63,9 +65,9 @@ const LOG_META: Record<InquiryLogType, { label: string; icon: React.ElementType;
   CONVERTED:               { label: 'Converted to Case',      icon: UserCheck,        color: '#4CAF50' },
 }
 
-const MANUAL_LOG_TYPES: InquiryLogType[] = ['CALL', 'EMAIL', 'WHATSAPP', 'NOTE']
+export const MANUAL_LOG_TYPES: InquiryLogType[] = ['CALL', 'EMAIL', 'WHATSAPP', 'NOTE']
 
-const PREFERRED_TIME_LABEL: Record<string, string> = {
+export const PREFERRED_TIME_LABEL: Record<string, string> = {
   MORNING: 'Morning', AFTERNOON: 'Afternoon', EVENING: 'Evening',
 }
 
@@ -120,7 +122,18 @@ function StatusBadge({ status }: { status: InquiryStatus }) {
 
 // ── Activity Timeline ──────────────────────────────────────────────────────────
 
-function ActivityTimeline({ logs, onNavigate }: { logs: InquiryLogResponse[]; onNavigate?: () => void }) {
+export function FollowUpBadge({ inq }: { inq: Pick<InquiryResponse, 'followUpDate' | 'status'> }) {
+  const info = followUpInfo(inq)
+  if (!info) return null
+  return (
+    <span className="inline-flex items-center gap-1 text-xs rounded-full px-2 py-0.5 font-medium whitespace-nowrap"
+      style={paletteStyle(info.palette, 0.12)}>
+      <CalendarDays size={10} />{info.label}
+    </span>
+  )
+}
+
+export function ActivityTimeline({ logs, onNavigate }: { logs: InquiryLogResponse[]; onNavigate?: () => void }) {
   if (logs.length === 0) {
     return (
       <div className="flex flex-col items-center py-6 gap-1">
@@ -194,7 +207,7 @@ function ActivityTimeline({ logs, onNavigate }: { logs: InquiryLogResponse[]; on
 
 // ── Convert to Patient Modal ───────────────────────────────────────────────────
 
-function ConvertModal({
+export function ConvertModal({
   inquiry, onClose, onConverted,
 }: {
   inquiry: InquiryResponse
@@ -605,307 +618,6 @@ function ConvertModal({
   )
 }
 
-// ── Inquiry Detail Modal ───────────────────────────────────────────────────────
-
-function InquiryModal({ inquiry, onClose }: { inquiry: InquiryResponse; onClose: () => void }) {
-  const qc        = useQueryClient()
-  const navigate  = useNavigate()
-  const { toast } = useToast()
-  const { user }  = useAuth()
-
-  const canConvert = user
-    && ['BUSINESS_OWNER', 'CLINIC_HEAD'].includes(user.role)
-    && inquiry.status !== 'CONVERTED'
-
-  const [status,       setStatus]       = useState<InquiryStatus>(inquiry.status)
-  const [adminNotes,   setAdminNotes]   = useState(inquiry.adminNotes ?? '')
-  const [logType,      setLogType]      = useState<InquiryLogType>('CALL')
-  const [logNote,      setLogNote]      = useState('')
-  const [showCalendar, setShowCalendar] = useState(false)
-  const [selectedDate, setSelectedDate] = useState<Date | null>(
-    inquiry.appointmentDate ? parseISO(inquiry.appointmentDate) : null
-  )
-  const [selectedTime, setSelectedTime] = useState<string | null>(null)
-  const [apptNotes,    setApptNotes]    = useState(inquiry.appointmentNotes ?? '')
-  const [showConvert,  setShowConvert]  = useState(false)
-  const [formError,    setFormError]    = useState<string | null>(null)
-
-  const { data: logs = [] } = useQuery({
-    queryKey: ['inquiry-logs', inquiry.id],
-    queryFn: () => inquiriesApi.getLogs(inquiry.id),
-  })
-
-  const updateMutation = useMutation({
-    mutationFn: (data: Parameters<typeof inquiriesApi.update>[1]) =>
-      inquiriesApi.update(inquiry.id, data),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['inquiries'] })
-      qc.invalidateQueries({ queryKey: ['inquiry-logs', inquiry.id] })
-      toast('Saved', 'success')
-      setFormError(null)
-    },
-    onError: (err) => setFormError(getApiError(err, 'Save failed')),
-  })
-
-  const addLogMutation = useMutation({
-    mutationFn: (data: CreateInquiryLogRequest) => inquiriesApi.addLog(inquiry.id, data),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['inquiry-logs', inquiry.id] })
-      setLogNote('')
-      toast('Activity logged', 'success')
-      setFormError(null)
-    },
-    onError: (err) => setFormError(getApiError(err, 'Failed to log activity')),
-  })
-
-  function handleSave() {
-    setFormError(null)
-    updateMutation.mutate({ status, adminNotes: adminNotes || undefined })
-  }
-
-  function handleScheduleAppointment() {
-    if (!selectedDate || !selectedTime) return
-    setFormError(null)
-    const dateStr = format(selectedDate, 'yyyy-MM-dd')
-    const iso = new Date(`${dateStr}T${selectedTime}:00`).toISOString()
-    updateMutation.mutate({ appointmentDate: iso, appointmentNotes: apptNotes || undefined })
-    setShowCalendar(false)
-  }
-
-  function handleClearAppointment() {
-    setFormError(null)
-    updateMutation.mutate({ clearAppointment: true })
-    setSelectedDate(null)
-    setSelectedTime(null)
-    setApptNotes('')
-    setShowCalendar(false)
-  }
-
-  const fieldLabel: React.CSSProperties = {
-    display: 'block', fontSize: 11.5, fontWeight: 600,
-    letterSpacing: '0.06em', textTransform: 'uppercase',
-    color: colors.text.muted, marginBottom: 2,
-  }
-
-  return (
-    <Modal open title={`Inquiry — ${inquiry.name}`} onClose={onClose} size="lg" error={formError}>
-      <div className="flex flex-col gap-5">
-
-        {/* Contact info */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
-          <div>
-            <span style={fieldLabel}>Phone</span>
-            <a href={`tel:${inquiry.phone}`} className="text-sm font-medium flex items-center gap-1.5"
-              style={{ color: colors.accent }}>
-              <Phone size={13} />{inquiry.phone}
-            </a>
-          </div>
-          {inquiry.email && (
-            <div>
-              <span style={fieldLabel}>Email</span>
-              <a href={`mailto:${inquiry.email}`} className="text-sm font-medium flex items-center gap-1.5"
-                style={{ color: colors.accent }}>
-                <Mail size={13} />{inquiry.email}
-              </a>
-            </div>
-          )}
-          {inquiry.preferredTime && (
-            <div>
-              <span style={fieldLabel}>Preferred Time</span>
-              <p className="text-sm font-medium flex items-center gap-1.5" style={{ color: colors.text.primary }}>
-                <Clock size={13} />{PREFERRED_TIME_LABEL[inquiry.preferredTime]}
-              </p>
-            </div>
-          )}
-          <div>
-            <span style={fieldLabel}>Received</span>
-            <p className="text-sm" style={{ color: colors.text.primary }}>
-              {formatDateTimeStr(inquiry.createdAt)}
-            </p>
-          </div>
-        </div>
-
-        {inquiry.reason && (
-          <div>
-            <span style={fieldLabel}>Reason / Concern</span>
-            <div className="rounded-xl px-3 py-2.5 text-sm"
-              style={{ color: colors.text.primary, background: surface.rowHover }}>
-              {inquiry.reason}
-            </div>
-          </div>
-        )}
-
-        {/* Status + convert */}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-          <div className="flex-1">
-            <label style={fieldLabel}>Status</label>
-            {inquiry.status === 'CONVERTED' ? (
-              <div className="form-input w-full" style={{ color: colors.text.muted, cursor: 'default' }}>
-                {STATUS_META['CONVERTED'].label}
-              </div>
-            ) : (
-              <select className="form-input w-full" value={status}
-                onChange={e => setStatus(e.target.value as InquiryStatus)}>
-                {(Object.keys(STATUS_META) as InquiryStatus[])
-                  .filter(s => s !== 'CONVERTED')
-                  .map(s => (
-                    <option key={s} value={s}>{STATUS_META[s].label}</option>
-                  ))}
-              </select>
-            )}
-          </div>
-          {canConvert && (
-            <Button onClick={() => setShowConvert(true)} variant="secondary">
-              <UserCheck size={14} className="mr-1.5" />Convert to Case
-            </Button>
-          )}
-        </div>
-
-        {/* Admin notes */}
-        <div>
-          <label style={fieldLabel}>Admin Notes</label>
-          <textarea rows={2} className="form-input w-full resize-none" value={adminNotes}
-            onChange={e => setAdminNotes(e.target.value)} placeholder="Internal notes…" />
-        </div>
-
-        <div className="flex justify-end">
-          <Button onClick={handleSave} loading={updateMutation.isPending} size="sm">
-            Save Changes
-          </Button>
-        </div>
-
-        <div style={{ borderTop: `1px solid ${border.divider}` }} />
-
-        {/* Pre-appointment */}
-        <div>
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-sm font-semibold" style={{ color: colors.text.primary }}>Pre-Appointment</span>
-            {inquiry.appointmentDate && !showCalendar ? (
-              <div className="flex items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 text-xs rounded-full px-2.5 py-1 font-medium"
-                  style={paletteStyle('blue', 0.12)}>
-                  <CalendarDays size={11} />
-                  {format(parseISO(inquiry.appointmentDate), 'd MMM, h:mm a')}
-                </span>
-                <button className="text-xs" style={{ color: colors.accent }}
-                  onClick={() => setShowCalendar(true)}>Reschedule</button>
-                <button style={{ color: colors.status.error }} onClick={handleClearAppointment}>
-                  <Trash2 size={13} />
-                </button>
-              </div>
-            ) : !showCalendar ? (
-              <button className="text-xs flex items-center gap-1" style={{ color: colors.accent }}
-                onClick={() => setShowCalendar(true)}>
-                <CalendarDays size={13} /> Schedule
-              </button>
-            ) : null}
-          </div>
-
-          {showCalendar && (
-            <div className="flex flex-col gap-3">
-              <MiniCalendar selected={selectedDate} onSelect={d => { setSelectedDate(d); setSelectedTime(null) }} />
-
-              {selectedDate && (
-                <div>
-                  <span style={fieldLabel}>Time Slot — {format(selectedDate, 'EEE d MMM')}</span>
-                  <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5 mt-1">
-                    {TIME_SLOTS.map(slot => (
-                      <button key={slot.value} onClick={() => setSelectedTime(slot.value)}
-                        className="text-xs rounded-full py-1.5 px-1 text-center font-medium transition-all"
-                        style={{
-                          background: selectedTime === slot.value ? colors.accent : accentAlpha(0.06),
-                          color: selectedTime === slot.value ? '#fff' : colors.text.primary,
-                          border: `1px solid ${selectedTime === slot.value ? colors.accent : 'transparent'}`,
-                          boxShadow: selectedTime === slot.value ? `0 2px 8px ${accentAlpha(0.35)}` : 'none',
-                        }}>
-                        {slot.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {selectedDate && selectedTime && (
-                <div>
-                  <label style={fieldLabel}>Appointment Notes (optional)</label>
-                  <textarea rows={2} className="form-input w-full resize-none" value={apptNotes}
-                    onChange={e => setApptNotes(e.target.value)} placeholder="Any notes…" />
-                </div>
-              )}
-
-              <div className="flex gap-2 justify-end">
-                <Button variant="ghost" size="sm" onClick={() => setShowCalendar(false)}>Cancel</Button>
-                <Button size="sm" disabled={!selectedDate || !selectedTime}
-                  loading={updateMutation.isPending} onClick={handleScheduleAppointment}>
-                  Confirm Appointment
-                </Button>
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div style={{ borderTop: `1px solid ${border.divider}` }} />
-
-        {/* Activity Log */}
-        <div>
-          <h4 className="text-sm font-semibold mb-3" style={{ color: colors.text.primary }}>Activity Log</h4>
-          <ActivityTimeline logs={logs} onNavigate={onClose} />
-
-          {/* Add activity */}
-          <div className="mt-4 rounded-xl p-3"
-            style={{ background: surface.rowHover, border: `1px solid ${border.card}` }}>
-            <p className="text-xs font-semibold mb-2" style={{ color: colors.text.muted }}>Log Activity</p>
-
-            {/* Type selector */}
-            <div className="flex gap-1.5 mb-3 flex-wrap">
-              {MANUAL_LOG_TYPES.map(t => {
-                const m = LOG_META[t]
-                const Icon = m.icon
-                const active = logType === t
-                return (
-                  <button key={t} onClick={() => setLogType(t)}
-                    className="flex items-center gap-1 text-xs rounded-full px-2.5 py-1 transition-colors"
-                    style={{
-                      background: active ? m.color + '22' : 'transparent',
-                      color: active ? m.color : colors.text.muted,
-                      border: `1px solid ${active ? m.color + '66' : borderAlpha(0.3)}`,
-                      fontWeight: active ? 600 : 400,
-                    }}>
-                    <Icon size={11} />{m.label}
-                  </button>
-                )
-              })}
-            </div>
-
-            <textarea rows={2} className="form-input w-full resize-none" value={logNote}
-              onChange={e => setLogNote(e.target.value)}
-              placeholder={`Notes for this ${LOG_META[logType].label.toLowerCase()}…`} />
-
-            <div className="flex justify-end mt-2">
-              <Button size="sm" onClick={() => { setFormError(null); addLogMutation.mutate({ logType, notes: logNote }) }}
-                loading={addLogMutation.isPending} disabled={!logNote.trim()}>
-                Log Activity
-              </Button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {showConvert && (
-        <ConvertModal
-          inquiry={inquiry}
-          onClose={() => setShowConvert(false)}
-          onConverted={patientId => {
-            setShowConvert(false)
-            onClose()
-            navigate(`/patients/${patientId}`)
-          }}
-        />
-      )}
-    </Modal>
-  )
-}
-
 // ── Main Page ──────────────────────────────────────────────────────────────────
 
 
@@ -1044,16 +756,20 @@ export default function InquiriesPage() {
   const [mainTab,       setMainTab]       = useState<'list' | 'analytics'>('list')
   const [pageView,      setPageView]      = useState<'list' | 'calendar'>('list')
   const [activeTab,     setActiveTab]     = useState<InquiryStatus | 'ALL'>('ALL')
-  const [selected,      setSelected]      = useState<InquiryResponse | null>(null)
+  const [mineOnly,      setMineOnly]      = useState(false)
   const [actionTarget,  setActionTarget]  = useState<InquiryResponse | null>(null)
   const [convertTarget, setConvertTarget] = useState<InquiryResponse | null>(null)
   const [addOpen,       setAddOpen]       = useState(false)
   const [apptDraft,     setApptDraft]     = useState<{ date?: Date; time?: string } | null>(null)
   const qc = useQueryClient()
-
   const { data: inquiries, isLoading } = useQuery({
     queryKey: ['inquiries'],
     queryFn: () => inquiriesApi.list(),
+  })
+
+  const { data: assignees = [] } = useQuery({
+    queryKey: ['inquiry-assignees'],
+    queryFn: () => inquiriesApi.getAssignees(),
   })
 
   const { data: analytics } = useQuery({
@@ -1070,7 +786,15 @@ export default function InquiriesPage() {
     {} as Record<InquiryStatus, number>
   )
 
-  const displayed = activeTab === 'ALL' ? all : all.filter(i => i.status === activeTab)
+  const byStatus = activeTab === 'ALL' ? all : all.filter(i => i.status === activeTab)
+  const displayed = mineOnly ? byStatus.filter(i => i.assignedTo === user?.id) : byStatus
+  const assigneeName = (id: string | null) => {
+    const a = assignees.find(x => x.id === id)
+    return a ? `${a.firstName} ${a.lastName}`.trim() : null
+  }
+  // The detail page's Previous / Next step through exactly what is on screen here.
+  const openInquiry = (inq: InquiryResponse) =>
+    navigate(ROUTES.inquiry(inq.id), { state: { ids: displayed.map(i => i.id) } })
 
   // Funnel drop-off: percentage relative to total
   const funnelBase = analytics?.totalCount || 1
@@ -1150,6 +874,11 @@ export default function InquiriesPage() {
             </button>
           ))}
         </div>
+        <button onClick={() => setMineOnly(v => !v)}
+          className="flex-shrink-0 px-3 py-1.5 rounded-full text-sm whitespace-nowrap transition-colors"
+          style={mineOnly ? styles.filterTabActive : styles.filterTabInactive}>
+          My inquiries
+        </button>
         {/* List / Calendar toggle — calendar view isn't useful at mobile width */}
         <div className="hidden sm:flex rounded-xl overflow-hidden border flex-shrink-0"
           style={{ borderColor: border.divider }}>
@@ -1170,7 +899,7 @@ export default function InquiriesPage() {
       {pageView === 'calendar' && (
         <CalendarView
           inquiries={all}
-          onSelect={setSelected}
+          onSelect={openInquiry}
           onAction={canHandleOutcomes ? setActionTarget : undefined}
           onAddAppointment={canAddInquiry ? (date, time) => setApptDraft({ date, time }) : undefined}
         />
@@ -1214,7 +943,7 @@ export default function InquiriesPage() {
                   {/* Desktop */}
                   <div className="hidden md:grid grid-cols-[2fr_1fr_2.5fr_1.5fr_1.5fr_44px] gap-5 items-center px-5 py-4">
                     {/* Name */}
-                    <button className="flex items-center gap-2.5 text-left min-w-0" onClick={() => setSelected(inq)}>
+                    <button className="flex items-center gap-2.5 text-left min-w-0" onClick={() => openInquiry(inq)}>
                       <Avatar
                         initials={inq.name.charAt(0).toUpperCase()}
                         name={inq.name}
@@ -1223,6 +952,12 @@ export default function InquiriesPage() {
                       <div className="min-w-0">
                         <p className="text-sm font-semibold truncate" style={{ color: colors.text.primary }}>{inq.name}</p>
                         <SourceBadge source={inq.source} />
+                        <FollowUpBadge inq={inq} />
+                        {assigneeName(inq.assignedTo) && (
+                          <p className="text-xs truncate" style={{ color: colors.text.muted }}>
+                            {assigneeName(inq.assignedTo)}
+                          </p>
+                        )}
                         {inq.appointmentDate && (
                           <p className="text-xs flex items-center gap-1" style={{ color: colors.accent }}>
                             <CalendarDays size={10} />
@@ -1233,17 +968,17 @@ export default function InquiriesPage() {
                     </button>
                     {/* Phone */}
                     <button className="flex items-center gap-1.5 text-sm text-left min-w-0" style={{ color: colors.text.muted }}
-                      onClick={() => setSelected(inq)}>
+                      onClick={() => openInquiry(inq)}>
                       <Phone size={12} className="flex-shrink-0" />
                       <span className="truncate">{inq.phone}</span>
                     </button>
                     {/* Reason */}
                     <button className="text-sm truncate text-left min-w-0" style={{ color: colors.text.muted }}
-                      onClick={() => setSelected(inq)}>
+                      onClick={() => openInquiry(inq)}>
                       {inq.reason ?? <span style={{ color: colors.text.dim }}>—</span>}
                     </button>
                     {/* Status */}
-                    <button className="flex items-center" onClick={() => setSelected(inq)}>
+                    <button className="flex items-center" onClick={() => openInquiry(inq)}>
                       <StatusBadge status={inq.status} />
                     </button>
                     {/* Next Action */}
@@ -1267,14 +1002,14 @@ export default function InquiriesPage() {
                       )}
                     </div>
                     {/* Detail chevron */}
-                    <button className="flex items-center justify-center w-full h-full" onClick={() => setSelected(inq)}>
+                    <button className="flex items-center justify-center w-full h-full" onClick={() => openInquiry(inq)}>
                       <ChevronRight size={15} style={{ color: colors.text.muted }} />
                     </button>
                   </div>
 
                   {/* Mobile */}
                   <div className="md:hidden px-4 py-3">
-                    <button className="w-full text-left" onClick={() => setSelected(inq)}>
+                    <button className="w-full text-left" onClick={() => openInquiry(inq)}>
                       <div className="flex items-start gap-3">
                         <Avatar
                           initials={inq.name.charAt(0).toUpperCase()}
@@ -1291,6 +1026,7 @@ export default function InquiriesPage() {
                               {inq.phone} · {formatDateStr(inq.createdAt)}
                             </p>
                             <SourceBadge source={inq.source} />
+                            <FollowUpBadge inq={inq} />
                           </div>
                           {inq.reason && (
                             <p className="text-xs truncate mt-0.5" style={{ color: colors.text.muted }}>{inq.reason}</p>
@@ -1415,6 +1151,33 @@ export default function InquiriesPage() {
         </div>
       </div>
 
+      {/* Why inquiries were lost */}
+      {Object.keys(analytics?.lostReasons ?? {}).length > 0 && (
+        <div className="rounded-2xl p-5" style={styles.card}>
+          <h3 className="text-sm font-semibold mb-1" style={{ color: colors.text.primary }}>Why inquiries were lost</h3>
+          <p className="text-xs mb-4" style={{ color: colors.text.muted }}>
+            Reasons recorded when an inquiry is dropped or discontinued.
+          </p>
+          <div className="flex flex-col gap-3">
+            {Object.entries(analytics!.lostReasons).sort((a, b) => b[1] - a[1]).map(([reason, count]) => {
+              const total = Object.values(analytics!.lostReasons).reduce((x, y) => x + y, 0)
+              return (
+                <div key={reason} className="flex items-center gap-3">
+                  <span className="text-xs font-medium w-28 sm:w-36 flex-shrink-0 truncate" style={{ color: colors.text.muted }}>
+                    {LOST_REASON_LABEL[reason as keyof typeof LOST_REASON_LABEL] ?? reason}
+                  </span>
+                  <div className="flex-1 rounded-full h-2 overflow-hidden" style={{ background: border.card }}>
+                    <div className="h-full rounded-full"
+                      style={{ width: `${Math.round((count / total) * 100)}%`, minWidth: 4, background: colors.accent }} />
+                  </div>
+                  <span className="text-xs tabular-nums w-10 text-right flex-shrink-0" style={{ color: colors.text.primary }}>{count}</span>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Funnel drop-off chart — clicking switches to Inquiries tab with filter applied */}
       <div className="rounded-2xl p-5" style={styles.card}>
         <h3 className="text-sm font-semibold mb-4" style={{ color: colors.text.primary }}>Case Journey Funnel</h3>
@@ -1481,8 +1244,6 @@ export default function InquiriesPage() {
       </div>
 
       </>)} {/* end analytics tab */}
-
-      {selected && <InquiryModal inquiry={selected} onClose={() => setSelected(null)} />}
 
       {actionTarget && (
         <ActionModal
