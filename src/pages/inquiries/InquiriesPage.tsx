@@ -18,6 +18,7 @@ import { Button } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
 import { Input } from '../../components/ui/Input'
 import { Select } from '../../components/ui/Select'
+import { roleLabel } from '../../components/ui/Badge'
 import { PageLoader } from '../../components/ui/Spinner'
 import { useToast } from '../../hooks/useToast'
 import { getApiError } from '../../lib/apiError'
@@ -646,6 +647,14 @@ function AddInquiryModal({ onClose, onAdded }: { onClose: () => void; onAdded: (
   const [preferred, setPreferred] = useState<'' | PreferredTime>('')
   const [choice, setChoice]   = useState(START_OPTIONS[0])
   const [error, setError]     = useState('')
+  const { user } = useAuth()
+  const { data: assignees = [] } = useQuery({
+    queryKey: ['inquiry-assignees'],
+    queryFn: () => inquiriesApi.getAssignees(),
+  })
+  // Defaults to whoever is adding it; they can hand it to someone else.
+  const [assignedTo, setAssignedTo] = useState('')
+  const assigneeId = assignedTo || (assignees.some(a => a.id === user?.id) ? user!.id : assignees[0]?.id ?? '')
 
   const mut = useMutation({
     mutationFn: () => inquiriesApi.addManual({
@@ -656,6 +665,7 @@ function AddInquiryModal({ onClose, onAdded }: { onClose: () => void; onAdded: (
       preferredTime: preferred || undefined,
       status: choice.status,
       source: choice.source,
+      assignedTo: assigneeId || undefined,
     }),
     onSuccess: onAdded,
     onError: (err: unknown) => setError(getApiError(err, 'Could not add the inquiry')),
@@ -690,6 +700,13 @@ function AddInquiryModal({ onClose, onAdded }: { onClose: () => void; onAdded: (
             { value: 'AFTERNOON', label: 'Afternoon' },
             { value: 'EVENING',   label: 'Evening' },
           ]}
+        />
+
+        <Select
+          label="Assigned to"
+          value={assigneeId}
+          onChange={e => setAssignedTo(e.target.value)}
+          options={assignees.map(a => ({ value: a.id, label: `${a.firstName} ${a.lastName} · ${roleLabel(a.role)}` }))}
         />
 
         {/* Where it starts in the pipeline — a walk-in is already in front of you,

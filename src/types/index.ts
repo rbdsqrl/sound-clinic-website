@@ -68,6 +68,8 @@ export interface CreateManualInquiryRequest {
   status?: 'NEW' | 'CONTACTED' | 'VISITED'
   /** How they reached the clinic. WEBSITE is rejected by the API. */
   source?: Exclude<InquirySource, 'WEBSITE'>
+  /** Who handles it; the API defaults to the person adding it. */
+  assignedTo?: string
 }
 
 export interface UpdateInquiryRequest {
