@@ -221,6 +221,7 @@ export function SessionList({
 
                 <span className="text-xs truncate" style={{ color: colors.text.muted }}>
                   {format(new Date(s.sessionDate + 'T00:00:00'), 'EEE d MMM')}
+                  {s.startTime ? ` · ${formatTimeStr(s.startTime)}` : ''}
                 </span>
 
                 {/* An ad-hoc session sits outside the generated block, and how it is paid

@@ -2888,6 +2888,8 @@ export interface ParentParticipationTotals {
   parentActivityLogs: number
   mediaShared: number
   sessionFeedback: number
+  concernsRaised: number
+  reviewMeetingFeedback: number
 }
 
 export interface ParentParticipationRow {
@@ -2899,6 +2901,8 @@ export interface ParentParticipationRow {
   parentActivityLogs: number
   mediaShared: number
   sessionFeedback: number
+  concernsRaised: number
+  reviewMeetingFeedback: number
   lastParentActivityAt: string | null
 }
 

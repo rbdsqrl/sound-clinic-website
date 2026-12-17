@@ -15,8 +15,18 @@ import { colors, border, styles } from '../theme'
 
 const COLUMNS = [
   'Case', 'Parents', 'Home plan assigned', 'Home plan completed',
-  'Practice logged by parent', 'Media shared', 'Session feedback', 'Last parent activity',
+  'Practice logged by parent', 'Media shared', 'Session feedback', 'Concerns raised', 'Review meeting feedback', 'Last parent activity',
 ]
+
+/** A count that links to the place on the case page where those interactions can be seen. */
+function countLink(patientId: string, n: number, tab: string) {
+  if (n === 0) return n
+  return (
+    <Link to={`${ROUTES.patient(patientId)}${tab ? `?tab=${tab}` : ''}`}
+      className="font-semibold hover:underline" style={{ color: colors.accent }}
+      title="View on the case page">{n}</Link>
+  )
+}
 
 export default function ParentParticipationPage() {
   const { user, activeRole } = useAuth()
@@ -65,15 +75,15 @@ export default function ParentParticipationPage() {
           </div>
 
           {data.rows.length === 0 ? (
-            <EmptyState icon={<HeartHandshake size={32} />} title="No active cases"
-              description="Parent participation appears here once there are active cases." />
+            <EmptyState icon={<HeartHandshake size={32} />} title="No parent participation"
+              description="Parents appear here once they log home activities, share media, raise concerns or give feedback in this period." />
           ) : (
             <div className="overflow-x-auto rounded-2xl" style={styles.card}>
               <table className="w-full text-sm">
                 <thead>
                   <tr style={{ borderBottom: border.card }}>
                     {COLUMNS.map((c, i) => (
-                      <th key={c} className={`px-4 py-3 text-xs font-semibold uppercase tracking-wide ${i < 2 || i === 7 ? 'text-left' : 'text-right'}`}
+                      <th key={c} className={`px-4 py-3 text-xs font-semibold uppercase tracking-wide ${i < 2 || i === 9 ? 'text-left' : 'text-right'}`}
                         style={{ color: colors.text.muted }}>{c}</th>
                     ))}
                   </tr>
@@ -88,10 +98,12 @@ export default function ParentParticipationPage() {
                         {r.parentNames.length ? r.parentNames.join(', ') : 'No parent linked'}
                       </td>
                       <td className="px-4 py-3 text-right" style={{ color: colors.text.primary }}>{r.activitiesAssigned}</td>
-                      <td className="px-4 py-3 text-right" style={{ color: colors.text.primary }}>{r.activitiesCompleted}</td>
-                      <td className="px-4 py-3 text-right" style={{ color: colors.text.primary }}>{r.parentActivityLogs}</td>
-                      <td className="px-4 py-3 text-right" style={{ color: colors.text.primary }}>{r.mediaShared}</td>
-                      <td className="px-4 py-3 text-right" style={{ color: colors.text.primary }}>{r.sessionFeedback}</td>
+                      <td className="px-4 py-3 text-right" style={{ color: colors.text.primary }}>{countLink(r.patientId, r.activitiesCompleted, 'activities')}</td>
+                      <td className="px-4 py-3 text-right" style={{ color: colors.text.primary }}>{countLink(r.patientId, r.parentActivityLogs, 'activities')}</td>
+                      <td className="px-4 py-3 text-right" style={{ color: colors.text.primary }}>{countLink(r.patientId, r.mediaShared, 'media-notes')}</td>
+                      <td className="px-4 py-3 text-right" style={{ color: colors.text.primary }}>{countLink(r.patientId, r.sessionFeedback, 'therapy')}</td>
+                      <td className="px-4 py-3 text-right" style={{ color: colors.text.primary }}>{countLink(r.patientId, r.concernsRaised, '')}</td>
+                      <td className="px-4 py-3 text-right" style={{ color: colors.text.primary }}>{countLink(r.patientId, r.reviewMeetingFeedback, 'therapy')}</td>
                       <td className="px-4 py-3 whitespace-nowrap" style={{ color: colors.text.muted }}>
                         {r.lastParentActivityAt ? formatDateTimeStr(r.lastParentActivityAt) : 'No activity'}
                       </td>
