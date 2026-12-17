@@ -1350,6 +1350,10 @@ function sessionNotesOverdue(ev: CalendarEvent): boolean {
   return s.status === 'SCHEDULED' && isPastDateTime(s.sessionDate, s.endTime.slice(0, 5))
 }
 
+function sessionNoShow(ev: CalendarEvent): boolean {
+  return ev.kind === 'session' && (ev.raw as TherapySessionResponse).status === 'NO_SHOW'
+}
+
 function AgendaView({
   events, onSelect, colorFn, emptyMessage = 'Nothing scheduled for this day',
 }: {
@@ -1446,8 +1450,14 @@ function AgendaView({
                           <span className="text-sm font-semibold truncate block">{ev.title}</span>
                           {sessionNotesOverdue(ev) && (
                             <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full flex-shrink-0 whitespace-nowrap"
-                              style={{ background: warningAlpha(0.14), color: colors.status.warning }}>
+                              style={{ background: warningAlpha(0.14), color: colors.text.primary }}>
                               Notes overdue
+                            </span>
+                          )}
+                          {sessionNoShow(ev) && (
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full flex-shrink-0 whitespace-nowrap"
+                              style={{ background: dangerAlpha(0.14), color: colors.status.danger }}>
+                              No show
                             </span>
                           )}
                         </span>
