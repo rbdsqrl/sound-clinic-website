@@ -21,8 +21,10 @@ export function useInquiryBadge(): number {
     queryKey: ['inquiries', 'NEW'],
     queryFn:  () => inquiriesApi.list('NEW'),
     enabled:  canSee,
-    staleTime: 60 * 1000,   // refresh every minute
-    refetchInterval: 60 * 1000,
+    // Fetched once when the app opens — no polling and no refetch on tab focus. Actions on the
+    // Inquiries page invalidate ['inquiries'], which still refreshes the badge straight away.
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
   })
 
   return newInquiries.length

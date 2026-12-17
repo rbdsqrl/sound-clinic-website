@@ -33,6 +33,11 @@ export const inquiriesApi = {
       params: status ? { status } : {},
     }).then(r => r.data.data),
 
+  /** Appointments assigned to the caller between two instants (ISO) — dashboard card + calendar badge */
+  myAppointments: (from: string, to: string) =>
+    client.get<ApiResponse<InquiryResponse[]>>('/inquiries/my-appointments', { params: { from, to } })
+      .then(r => r.data.data),
+
   /** Get one inquiry by id */
   getOne: (id: string) =>
     client.get<ApiResponse<InquiryResponse>>(`/inquiries/${id}`).then(r => r.data.data),

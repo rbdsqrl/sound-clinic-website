@@ -38,10 +38,11 @@ import { colors, styles, border, palette, rgba, surface, accentAlpha, successAlp
 import { getApiError } from '../lib/apiError'
 import { useToast } from '../hooks/useToast'
 import { ROUTES } from '../lib/routes'
+import { todaySessionsQuery, todayInquiryAppointmentsQuery } from '../hooks/useCalendarBadge'
 import { isPastDateTime } from '../lib/schedule'
 import { formatTimeStr, formatDateStr, formatDateTimeStr } from '../lib/format'
 import AttendanceWidget from './attendance/AttendanceWidget'
-import type { TherapySessionResponse, TherapySessionSummary, TherapySessionStatus, UpcomingBirthdayResponse, TaskResponse, TaskPriority, RescheduleReason, SlotResponse, DayOfWeek, FeedPostResponse, PatientResponse, OrgOverviewResponse, ConcernResponse, LeaveResponse, SubscriptionResponse, SharedMediaResponse, ParentFeedback } from '../types'
+import type { TherapySessionResponse, TherapySessionSummary, TherapySessionStatus, UpcomingBirthdayResponse, TaskResponse, InquiryResponse, TaskPriority, RescheduleReason, SlotResponse, DayOfWeek, FeedPostResponse, PatientResponse, OrgOverviewResponse, ConcernResponse, LeaveResponse, SubscriptionResponse, SharedMediaResponse, ParentFeedback } from '../types'
 
 function formatINR(n: number) {
   return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(n)
@@ -203,6 +204,47 @@ function statusColor(status: string): string {
   if (status === 'PENDING_RESCHEDULE') return colors.status.warning
   if (status === 'CANCELLATION_REQUESTED') return colors.status.danger
   return palette.purple.text
+}
+
+/** Today's inquiry appointments assigned to the signed-in person — same look as Today's Sessions; no card when there are none. */
+function TodayInquiryAppointments({ inquiries }: { inquiries: InquiryResponse[] }) {
+  if (inquiries.length === 0) return null
+  const sectionCard: React.CSSProperties = {
+    ...styles.card, overflow: 'hidden', padding: 0,
+    minHeight: TILE_MIN_HEIGHT, display: 'flex', flexDirection: 'column',
+  }
+  const row = (q: InquiryResponse, i: number, arr: InquiryResponse[]) => (
+    <Link key={q.id} to={ROUTES.inquiry(q.id)}
+      className="flex items-start gap-4 px-4 sm:px-6 py-3.5 transition-colors w-full text-left"
+      style={i < arr.length - 1 ? { borderBottom: `1px solid ${border.divider}` } : {}}
+      onMouseEnter={ROW_HOVER_IN} onMouseLeave={ROW_HOVER_OUT}>
+      <span className="text-[11px] font-medium tabular-nums flex-shrink-0 w-14" style={{ color: colors.text.muted }}>
+        {q.appointmentDate ? format(parseISO(q.appointmentDate), 'h:mm a') : ''}
+      </span>
+      <div className="flex-1 min-w-0">
+        <p className="text-sm font-medium truncate" style={{ color: colors.text.primary }}>{q.name}</p>
+        <p className="text-[11px] truncate" style={{ color: colors.text.muted }}>
+          {q.phone}{q.appointmentNotes ? ` · ${q.appointmentNotes}` : ''}
+        </p>
+      </div>
+    </Link>
+  )
+  return (
+    <div style={sectionCard}>
+      <div className="px-4 sm:px-6 py-4 flex items-center justify-between" style={{ borderBottom: `1px solid ${border.divider}` }}>
+        <div className="flex items-center gap-2">
+          <CalendarDays size={16} style={{ color: colors.accent }} />
+          <h2 className="text-base font-semibold" style={{ color: colors.text.primary }}>Today's Inquiry Appointments</h2>
+          <span className="text-xs font-bold min-w-[20px] h-5 rounded-full flex items-center justify-center px-1.5"
+            style={{ background: accentAlpha(0.12), color: colors.accent }}>{inquiries.length}</span>
+        </div>
+        <Link to={ROUTES.inquiries} className="text-xs transition-colors" style={{ color: colors.accent }}>Open inquiries →</Link>
+      </div>
+      <div className="flex-1 flex flex-col">
+        <PreviewRows items={inquiries} renderRow={row} />
+      </div>
+    </div>
+  )
 }
 
 function TodaySessions({
@@ -2572,10 +2614,13 @@ export default function DashboardPage() {
   // shares this key so one call serves both. The key sits under 'therapy-sessions-cal' so the
   // existing invalidations after a session changes refresh it too.
   const { data: todaySessions = [], isLoading: loadingSessions, isError: sessionsFailed, error: sessionsError, refetch: refetchSessions } = useQuery({
-    queryKey: ['therapy-sessions-cal', 'summary', today],
-    queryFn: () => therapySessionsApi.summary(today, today),
+    ...todaySessionsQuery(today),
     enabled: isStaff,
-    staleTime: 2 * 60 * 1000,
+  })
+  // The signed-in person's own inquiry appointments today (assigned to them) — shared with the Calendar badge.
+  const { data: myInquiryAppointments = [] } = useQuery({
+    ...todayInquiryAppointmentsQuery(today),
+    enabled: isOwnerOrAdmin,
   })
   // The three needs-attention cards are usually empty, so ask for their counts first (one tiny
   // call) and fetch a list only when its count is above zero.
@@ -2818,6 +2863,8 @@ export default function DashboardPage() {
                 onSessionClick={(s) => setEditingSessionId(s.id)}
               />
             )}
+
+            {isOwnerOrAdmin && <TodayInquiryAppointments inquiries={myInquiryAppointments} />}
 
             <FeedPanel />
             {isStaff && <MomPanel />}

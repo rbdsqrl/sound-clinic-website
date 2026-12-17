@@ -37,6 +37,9 @@ import type {
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
+/** Mobile shows this many tasks per status section before "View more". */
+const MOBILE_SECTION_LIMIT = 5
+
 const COLUMNS: { status: TaskStatus; label: string }[] = [
   { status: 'OPEN',        label: 'Open' },
   { status: 'IN_PROGRESS', label: 'In Progress' },
@@ -1181,16 +1184,16 @@ export default function TasksPage() {
   const canManage = user?.role === 'BUSINESS_OWNER' || user?.role === 'CLINIC_HEAD' || user?.role === 'OFFICE_ADMIN'
 
   const [pageTab, setPageTab] = useUrlTab<'tasks' | 'renewals'>(['tasks', 'renewals'], 'tasks')
-  // Programs in their last week — admin roles only; the count rides on the tab so it's visible from Tasks.
+  // Programs in their last week — admin roles only; fetched only once the Renewals tab is opened.
   const { data: renewals = [], isLoading: loadingRenewals } = useQuery({
     queryKey: RENEWALS_KEY,
     queryFn: enrollmentsApi.renewalsDue,
-    enabled: showRenewals,
+    enabled: showRenewals && pageTab === 'renewals',
     staleTime: 60 * 1000,
   })
   const [showCreate, setShowCreate]     = useState(false)
   const [selectedTask, setSelectedTask] = useState<TaskResponse | null>(null)
-  const [mobileTab, setMobileTab]       = useState<TaskStatus>('OPEN')
+  const [expandedCols, setExpandedCols] = useState<Partial<Record<TaskStatus, boolean>>>({})
   const [dragOverCol, setDragOverCol]   = useState<TaskStatus | null>(null)
   const draggingId = useRef<string | null>(null)
 
@@ -1253,8 +1256,6 @@ export default function TasksPage() {
     COLUMNS.map(c => [c.status, tasks.filter(t => t.status === c.status)])
   ) as Record<TaskStatus, TaskResponse[]>
 
-  const mobileVisible = tasks.filter(t => t.status === mobileTab)
-
   return (
     <div className="max-w-7xl mx-auto">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
@@ -1276,13 +1277,13 @@ export default function TasksPage() {
       {showRenewals && (
         <div className="flex gap-2 overflow-x-auto pb-1 mb-5">
           {([
-            { key: 'tasks' as const,    label: 'Tasks',    count: null },
-            { key: 'renewals' as const, label: 'Renewals', count: renewals.length },
+            { key: 'tasks' as const,    label: 'Tasks' },
+            { key: 'renewals' as const, label: 'Renewals' },
           ]).map(t => (
             <button key={t.key} type="button" onClick={() => setPageTab(t.key)}
               className="flex-shrink-0 rounded-full px-3 py-1.5 text-sm font-medium transition-all"
               style={pageTab === t.key ? styles.filterTabActive : styles.filterTabInactive}>
-              {t.label}{t.count != null ? ` (${t.count})` : ''}
+              {t.label}
             </button>
           ))}
         </div>
@@ -1328,85 +1329,90 @@ export default function TasksPage() {
 
       {/* ── Mobile ── */}
       <div className={pageTab === 'tasks' || !showRenewals ? 'lg:hidden' : 'hidden'}>
-        <div className="flex gap-2 overflow-x-auto pb-1 -mx-4 px-4 mb-4">
+        <div className="flex flex-col gap-6">
           {COLUMNS.map(col => {
-            const count = grouped[col.status]?.length ?? 0
-            const active = mobileTab === col.status
+            const all = grouped[col.status] ?? []
+            const open = !!expandedCols[col.status]
+            const shown = open ? all : all.slice(0, MOBILE_SECTION_LIMIT)
+            const dotColor = col.status === 'OPEN' ? colors.accent
+              : col.status === 'IN_PROGRESS' ? 'var(--color-warning)' : 'var(--color-success)'
             return (
-              <button key={col.status} onClick={() => setMobileTab(col.status)}
-                className="flex-shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors"
-                style={active ? styles.filterTabActive : styles.filterTabInactive}>
-                {col.label}
-                <span className="text-[11.5px] font-bold px-1 py-0.5 rounded-full"
-                  style={{ background: active ? 'rgba(255,255,255,0.25)' : accentAlpha(0.08), color: active ? '#fff' : colors.accent }}>
-                  {count}
-                </span>
-              </button>
+              <section key={col.status}>
+                <div className="flex items-center gap-2 mb-3">
+                  <span className="h-2 w-2 rounded-full" style={{ background: dotColor }} />
+                  <h2 className="text-sm font-semibold" style={{ color: colors.text.heading }}>{col.label}</h2>
+                  <span className="text-[11.5px] font-bold px-1.5 py-0.5 rounded-full"
+                    style={{ background: accentAlpha(0.08), color: colors.accent }}>{all.length}</span>
+                </div>
+                {all.length === 0 ? (
+                  <p className="text-sm py-4 text-center" style={{ color: colors.text.dim }}>No tasks here</p>
+                ) : (
+                  <div className="flex flex-col gap-3">
+                    {shown.map(task => (
+                  <div key={task.id} className="rounded-2xl p-4" style={{ background: surface.card, border: border.card, transform: 'translateZ(0)' }}>
+                    <div className="flex items-start gap-2">
+                      <span className="mt-1 h-2 w-2 rounded-full flex-shrink-0"
+                        style={{ background: priorityStyle(task.priority).dot }} />
+                      <div className="flex-1">
+                        <p className="text-sm font-semibold leading-snug" style={{ color: colors.text.primary }}>{task.title}</p>
+                        <div className="flex items-center gap-3 mt-1.5 flex-wrap">
+                          <span className="text-xs" style={{ color: colors.text.muted }}>
+                            {task.assignees.map(a => a.firstName).join(', ') || 'Unassigned'}
+                          </span>
+                          {dueDateLabel(task.dueDate, task.status) && (
+                            <span className="flex items-center gap-1 text-xs"
+                              style={{ color: dueDateLabel(task.dueDate, task.status)!.overdue ? 'var(--color-danger)' : colors.text.dim }}>
+                              <Clock size={10} /> {dueDateLabel(task.dueDate, task.status)!.label}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <button onClick={() => setSelectedTask(task)}
+                        className="p-1.5 rounded-lg flex-shrink-0" style={{ color: colors.text.dim }}>
+                        <ChevronRight size={16} />
+                      </button>
+                    </div>
+                    {(canManage || task.assignedBy === user?.id
+                      || task.assignees.some(a => a.id === user?.id)) && (
+                      <div className="flex gap-2 mt-3 pt-3" style={{ borderTop: `1px solid ${border.divider}` }}>
+                        {task.status === 'OPEN' && (<>
+                          <button onClick={() => statusMut.mutate({ id: task.id, status: 'IN_PROGRESS' })}
+                            className="flex-1 py-1.5 rounded-lg text-xs font-medium"
+                            style={{ background: accentAlpha(0.08), color: colors.accent }}>Start</button>
+                          <button onClick={() => statusMut.mutate({ id: task.id, status: 'COMPLETED' })}
+                            className="flex-1 py-1.5 rounded-lg text-xs font-medium"
+                            style={{ background: 'rgba(var(--color-success-raw),0.10)', color: 'var(--color-success)' }}>Done</button>
+                        </>)}
+                        {task.status === 'IN_PROGRESS' && (
+                          <button onClick={() => statusMut.mutate({ id: task.id, status: 'COMPLETED' })}
+                            className="flex-1 py-1.5 rounded-lg text-xs font-medium"
+                            style={{ background: 'rgba(var(--color-success-raw),0.10)', color: 'var(--color-success)' }}>Mark Done</button>
+                        )}
+                        {task.status === 'COMPLETED' && (
+                          <button onClick={() => statusMut.mutate({ id: task.id, status: 'OPEN' })}
+                            className="flex-1 py-1.5 rounded-lg text-xs font-medium"
+                            style={{ background: accentAlpha(0.06), color: colors.text.muted }}>Reopen</button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                    ))}
+                  </div>
+                )}
+                {all.length > MOBILE_SECTION_LIMIT && (
+                  <button type="button" onClick={() => setExpandedCols(p => ({ ...p, [col.status]: !open }))}
+                    className="w-full mt-3 py-2 rounded-lg text-xs font-medium"
+                    style={{ background: accentAlpha(0.06), color: colors.accent }}>
+                    {open ? 'Show less' : `View more (${all.length - MOBILE_SECTION_LIMIT})`}
+                  </button>
+                )}
+                {col.status === 'COMPLETED' && completedTotal > 0 && (
+                  <div className="mt-3"><ViewAllCompletedButton total={completedTotal} onClick={() => setShowCompleted(true)} /></div>
+                )}
+              </section>
             )
           })}
         </div>
-
-        {mobileTab === 'COMPLETED' && completedTotal > 0 && (
-          <div className="mb-3"><ViewAllCompletedButton total={completedTotal} onClick={() => setShowCompleted(true)} /></div>
-        )}
-        {mobileVisible.length === 0 ? (
-          <div className="flex flex-col items-center py-12 gap-2">
-            <CheckCircle2 size={32} style={{ color: colors.text.dim }} />
-            <p className="text-sm" style={{ color: colors.text.dim }}>No tasks here</p>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-3">
-            {mobileVisible.map(task => (
-              <div key={task.id} className="rounded-2xl p-4" style={{ background: surface.card, border: border.card, transform: 'translateZ(0)' }}>
-                <div className="flex items-start gap-2">
-                  <span className="mt-1 h-2 w-2 rounded-full flex-shrink-0"
-                    style={{ background: priorityStyle(task.priority).dot }} />
-                  <div className="flex-1">
-                    <p className="text-sm font-semibold leading-snug" style={{ color: colors.text.primary }}>{task.title}</p>
-                    <div className="flex items-center gap-3 mt-1.5 flex-wrap">
-                      <span className="text-xs" style={{ color: colors.text.muted }}>
-                        {task.assignees.map(a => a.firstName).join(', ') || 'Unassigned'}
-                      </span>
-                      {dueDateLabel(task.dueDate, task.status) && (
-                        <span className="flex items-center gap-1 text-xs"
-                          style={{ color: dueDateLabel(task.dueDate, task.status)!.overdue ? 'var(--color-danger)' : colors.text.dim }}>
-                          <Clock size={10} /> {dueDateLabel(task.dueDate, task.status)!.label}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  <button onClick={() => setSelectedTask(task)}
-                    className="p-1.5 rounded-lg flex-shrink-0" style={{ color: colors.text.dim }}>
-                    <ChevronRight size={16} />
-                  </button>
-                </div>
-                {(canManage || task.assignedBy === user?.id
-                  || task.assignees.some(a => a.id === user?.id)) && (
-                  <div className="flex gap-2 mt-3 pt-3" style={{ borderTop: `1px solid ${border.divider}` }}>
-                    {task.status === 'OPEN' && (<>
-                      <button onClick={() => statusMut.mutate({ id: task.id, status: 'IN_PROGRESS' })}
-                        className="flex-1 py-1.5 rounded-lg text-xs font-medium"
-                        style={{ background: accentAlpha(0.08), color: colors.accent }}>Start</button>
-                      <button onClick={() => statusMut.mutate({ id: task.id, status: 'COMPLETED' })}
-                        className="flex-1 py-1.5 rounded-lg text-xs font-medium"
-                        style={{ background: 'rgba(var(--color-success-raw),0.10)', color: 'var(--color-success)' }}>Done</button>
-                    </>)}
-                    {task.status === 'IN_PROGRESS' && (
-                      <button onClick={() => statusMut.mutate({ id: task.id, status: 'COMPLETED' })}
-                        className="flex-1 py-1.5 rounded-lg text-xs font-medium"
-                        style={{ background: 'rgba(var(--color-success-raw),0.10)', color: 'var(--color-success)' }}>Mark Done</button>
-                    )}
-                    {task.status === 'COMPLETED' && (
-                      <button onClick={() => statusMut.mutate({ id: task.id, status: 'OPEN' })}
-                        className="flex-1 py-1.5 rounded-lg text-xs font-medium"
-                        style={{ background: accentAlpha(0.06), color: colors.text.muted }}>Reopen</button>
-                    )}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
       </div>
 
       {showCreate && <CreateTaskModal onClose={() => setShowCreate(false)} />}
