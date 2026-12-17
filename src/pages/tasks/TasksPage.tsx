@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient, useInfiniteQuery } from '@tanstack/react-query'
 import {
   Plus, CheckCircle2, Circle, Clock, MessageSquare, Paperclip,
@@ -1204,6 +1205,15 @@ export default function TasksPage() {
     queryKey: ['tasks'],
     queryFn: () => tasksApi.board(7),
   })
+  // Reminder emails link to /tasks?task=<id>: open that task's details once the board has loaded, then drop the param.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const linkedTaskId = searchParams.get('task')
+  useEffect(() => {
+    if (!linkedTaskId || isLoading) return
+    const found = tasks.find(t => t.id === linkedTaskId)
+    if (found) setSelectedTask(found)
+    setSearchParams(prev => { const n = new URLSearchParams(prev); n.delete('task'); return n }, { replace: true })
+  }, [linkedTaskId, isLoading, tasks, setSearchParams])
   const { data: completedTotal = 0 } = useQuery({
     queryKey: ['tasks', 'completed-count'],
     queryFn: () => tasksApi.completed({ size: 1 }).then(r => r.totalElements),
