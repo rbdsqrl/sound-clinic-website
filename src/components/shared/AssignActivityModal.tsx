@@ -4,6 +4,7 @@ import { useForm } from 'react-hook-form'
 import { activitiesApi } from '../../api/activities'
 import { patientsApi } from '../../api/patients'
 import { usersApi } from '../../api/users'
+import { enrollmentsApi } from '../../api/enrollments'
 import { useAuth } from '../../contexts/AuthContext'
 import { Modal } from '../ui/Modal'
 import { Button } from '../ui/Button'
@@ -33,9 +34,23 @@ export function AssignActivityModal({ activityId, activityTitle, onClose, onAssi
   const { data: staff = [] } = useQuery({ queryKey: ['assignable'], queryFn: () => usersApi.listAssignable() })
   const therapists = staff.filter((u) => u.role === 'THERAPIST')
 
-  const { register, handleSubmit, reset, setValue, formState: { errors, isSubmitting } } = useForm<AssignActivityRequest>({
+  const { register, handleSubmit, reset, setValue, watch, formState: { errors, isSubmitting } } = useForm<AssignActivityRequest>({
     defaultValues: { assignedTherapistId: isTherapist ? user?.id : undefined },
   })
+
+  // The case's running therapies — the activity can optionally be tied to one so it appears in that therapy's plan.
+  const patientId = watch('patientId')
+  const { data: enrollments = [] } = useQuery({
+    queryKey: ['enrollments', patientId],
+    queryFn: () => enrollmentsApi.listForPatient(patientId),
+    enabled: !!patientId,
+  })
+  const activeEnrollments = enrollments.filter(e => e.status === 'ACTIVE')
+  // A single running therapy is the obvious link — preselect it (still changeable).
+  useEffect(() => {
+    setValue('enrollmentId', activeEnrollments.length === 1 ? activeEnrollments[0].id : '')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [patientId, enrollments.length])
 
   // The therapist list loads async — the default above can't see it yet, so confirm the
   // logged-in therapist is actually in it before locking the field to their own id.
@@ -46,7 +61,7 @@ export function AssignActivityModal({ activityId, activityTitle, onClose, onAssi
   }, [isTherapist, user?.id, therapists, setValue])
 
   const assignMut = useMutation({
-    mutationFn: (data: AssignActivityRequest) => activitiesApi.assign(activityId, data),
+    mutationFn: (data: AssignActivityRequest) => activitiesApi.assign(activityId, { ...data, enrollmentId: data.enrollmentId || undefined }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['activity-assignments-scan'] })
       qc.invalidateQueries({ queryKey: ['patient-activity-assignments'] })
@@ -74,6 +89,14 @@ export function AssignActivityModal({ activityId, activityTitle, onClose, onAssi
           options={therapists.map((t) => ({ value: t.id, label: `${t.firstName} ${t.lastName}` }))}
           {...register('assignedTherapistId')}
         />
+        {patientId && (
+          <Select
+            label="Therapy (optional)"
+            placeholder="Not linked to a therapy"
+            options={activeEnrollments.map((e) => ({ value: e.id, label: `${e.programName} · ${e.therapistFirstName} ${e.therapistLastName}` }))}
+            {...register('enrollmentId')}
+          />
+        )}
         <Input label="Start date" type="date" {...register('startDate')} />
         <div className="flex justify-end gap-3">
           <Button type="button" variant="secondary" onClick={() => { onClose(); reset() }}>Cancel</Button>

@@ -11,6 +11,7 @@ import ActivitiesTab from './ActivitiesTab'
 import AssessmentTab from './AssessmentTab'
 import BaselineReportTab from './BaselineReportTab'
 import SharedMediaTab from './SharedMediaTab'
+import { TherapyPlanPdfButton } from '../../components/shared/TherapyPlanPdfButton'
 import { ActivityLogPanel } from '../../components/shared/ActivityLogPanel'
 import { CaseHistoryCard } from './CaseHistoryCard'
 import { BackLink } from '../../components/shared/BackLink'
@@ -2498,6 +2499,7 @@ export default function PatientDetailPage() {
                                   View Sessions
                                 </Link>
                               )}
+                              {isEnrolled && enrollment && <TherapyPlanPdfButton enrollmentId={enrollment.id} />}
                               {isEnrolled && enrollment && canCreateEnrollment && (
                                 <button
                                   onClick={() => setBookSessionFor(enrollment)}

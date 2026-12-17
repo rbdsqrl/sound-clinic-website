@@ -15,6 +15,10 @@ import type {
 } from '../types'
 
 export const enrollmentsApi = {
+  /** A simple PDF plan for one therapy — schedule, IEP goals and home activities, built fresh each time. */
+  planPdf: (enrollmentId: string) =>
+    client.get<Blob>(`/enrollments/${enrollmentId}/plan-pdf`, { responseType: 'blob' }).then(r => r.data),
+
   /** List enrollments for a patient */
   listForPatient: (patientId: string) =>
     client.get<ApiResponse<EnrollmentResponse[]>>('/enrollments', {

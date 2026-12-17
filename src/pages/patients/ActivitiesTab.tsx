@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ClipboardList, ChevronDown, ChevronUp, Plus, History } from 'lucide-react'
 import { format } from 'date-fns'
 import { activitiesApi } from '../../api/activities'
+import { enrollmentsApi } from '../../api/enrollments'
 import { Card, CardHeader } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { Select } from '../../components/ui/Select'
@@ -38,6 +39,25 @@ export default function ActivitiesTab({ patientId, readOnly = false }: { patient
   const { data: assignments, isLoading } = useQuery({
     queryKey: ['patient-activity-assignments', patientId],
     queryFn: () => activitiesApi.listAssignments(patientId),
+  })
+
+  const { data: enrollments = [] } = useQuery({
+    queryKey: ['enrollments', patientId],
+    queryFn: () => enrollmentsApi.listForPatient(patientId),
+  })
+  // Running therapies can be linked to; a therapy already linked stays selectable even once it has ended.
+  const therapyOptions = (current: string | null) =>
+    enrollments.filter(e => e.status === 'ACTIVE' || e.id === current)
+      .map(e => ({ value: e.id, label: `${e.programName} · ${e.therapistFirstName} ${e.therapistLastName}` }))
+
+  const linkMut = useMutation({
+    mutationFn: ({ assignmentId, enrollmentId }: { assignmentId: string; enrollmentId: string | null }) =>
+      activitiesApi.updateAssignmentEnrollment(assignmentId, enrollmentId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['patient-activity-assignments', patientId] })
+      toast('Therapy link updated', 'success')
+    },
+    onError: (err) => toast(getApiError(err, 'Failed to update the therapy link'), 'error'),
   })
 
   const statusMut = useMutation({
@@ -91,6 +111,17 @@ export default function ActivitiesTab({ patientId, readOnly = false }: { patient
                       options={STATUS_OPTIONS}
                     />
                   </div>
+                  {(!readOnly || a.enrollmentId) && enrollments.length > 0 && (
+                    <div className="w-56">
+                      <Select
+                        value={a.enrollmentId ?? ''}
+                        disabled={readOnly}
+                        onChange={(e) => linkMut.mutate({ assignmentId: a.id, enrollmentId: e.target.value || null })}
+                        placeholder="Not linked to a therapy"
+                        options={therapyOptions(a.enrollmentId)}
+                      />
+                    </div>
+                  )}
                   {!readOnly && <Button size="sm" onClick={() => setLogFor(a)}>Log Attempt</Button>}
                   <button
                     className="inline-flex items-center gap-1 text-xs font-medium py-2.5 px-1 -m-1"

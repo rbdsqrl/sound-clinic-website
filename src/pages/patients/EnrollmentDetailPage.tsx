@@ -25,6 +25,7 @@ import { useToast } from '../../hooks/useToast'
 import { ROUTES } from '../../lib/routes'
 import { getApiError } from '../../lib/apiError'
 import { formatTimeStr } from '../../lib/format'
+import { TherapyPlanPdfButton } from '../../components/shared/TherapyPlanPdfButton'
 import { colors, accentAlpha, paletteStyle, palette, border, surface } from '../../theme'
 import type { TherapySessionResponse, EnrollmentCareStatus } from '../../types'
 
@@ -259,6 +260,7 @@ export default function EnrollmentDetailPage() {
             </div>
           </div>
           <div className="flex items-center sm:flex-col sm:items-end gap-1.5 flex-wrap flex-shrink-0">
+            <TherapyPlanPdfButton enrollmentId={enrollment.id} />
             <span className="text-[11.5px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wide" style={status.style}>
               {status.label}
             </span>

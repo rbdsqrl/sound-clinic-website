@@ -2282,6 +2282,8 @@ export interface AssignActivityRequest {
   patientId: string
   assignedTherapistId?: string
   startDate?: string
+  /** The therapy (enrollment) this activity is part of — optional. */
+  enrollmentId?: string
 }
 
 export interface ActivityAssignmentResponse {
@@ -2294,6 +2296,7 @@ export interface ActivityAssignmentResponse {
   assignedByName: string | null
   assignedTherapistId: string | null
   assignedTherapistName: string | null
+  enrollmentId: string | null
   status: AssignmentStatus
   startDate: string | null
   dueDate: string | null

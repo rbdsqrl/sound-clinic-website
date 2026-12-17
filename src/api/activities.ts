@@ -60,6 +60,10 @@ export const activitiesApi = {
   updateAssignmentStatus: (assignmentId: string, data: UpdateAssignmentStatusRequest) =>
     client.patch<ApiResponse<ActivityAssignmentResponse>>(`/activities/assignments/${assignmentId}/status`, data).then((r) => r.data.data),
 
+  /** Link an assignment to a therapy, or pass null to clear the link. */
+  updateAssignmentEnrollment: (assignmentId: string, enrollmentId: string | null) =>
+    client.patch<ApiResponse<ActivityAssignmentResponse>>(`/activities/assignments/${assignmentId}/enrollment`, { enrollmentId }).then((r) => r.data.data),
+
   logAttempt: (assignmentId: string, data: LogAttemptRequest) =>
     client.post<ApiResponse<ActivityAttemptResponse>>(`/activities/assignments/${assignmentId}/attempts`, data).then((r) => r.data.data),
 
