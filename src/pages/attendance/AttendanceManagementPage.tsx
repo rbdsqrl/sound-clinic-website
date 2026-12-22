@@ -722,7 +722,7 @@ function PunchReport({ rows, from, to, weeklyOffSet, holidayNames, leaves, clini
                       const offGeo = !rec.geoVerified
                       const faceMismatch = !rec.faceVerified
                       return (
-                        <td key={date} className="p-0 align-top" style={{ ...cellStyle, background: missingOut ? warningAlpha(0.10) : undefined }}>
+                        <td key={date} className="p-0 align-top" style={{ ...cellStyle, background: (missingOut || offGeo || faceMismatch) ? warningAlpha(0.10) : rec.manuallyEdited ? accentAlpha(0.10) : undefined }}>
                           <button
                             type="button"
                             onClick={() => onEditRecord(rec)}
@@ -774,7 +774,7 @@ function PunchReport({ rows, from, to, weeklyOffSet, holidayNames, leaves, clini
                     const onLeave = myLeaves.some(l => l.leaveDate <= date && date <= l.endDate)
                     const [text, color, bg] = holiday !== undefined ? ['Holiday', colors.status.warning, warningAlpha(0.06)]
                       : weeklyOff ? ['Off', colors.text.dim, surface.filterStrip]
-                      : onLeave ? ['Leave', colors.accent, accentAlpha(0.06)]
+                      : onLeave ? ['Leave', 'rgb(var(--color-purple-raw))', 'rgba(var(--color-purple-raw), 0.10)']
                       : ['–', colors.text.dim, undefined]
                     return (
                       <td key={date} className="px-3 py-2.5 align-top text-xs" style={{ ...cellStyle, color, background: bg }}
