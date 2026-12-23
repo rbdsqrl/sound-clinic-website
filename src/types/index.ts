@@ -1261,6 +1261,12 @@ export interface SharedMediaResponse {
   readByName?: string | null
   /** Only on dashboard inbox rows, where posts from several children are listed together. */
   patientName?: string | null
+  /** Set when this post replies to another — the original's author and a short preview. */
+  replyToId?: string | null
+  replyToAuthor?: string | null
+  replyToSnippet?: string | null
+  /** The post it replied to has since been deleted. */
+  replyToDeleted?: boolean
 }
 
 export interface SharedMediaInboxResponse {

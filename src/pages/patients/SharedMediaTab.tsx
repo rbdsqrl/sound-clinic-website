@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Paperclip, Upload, X, FileVideo, FileText, Pin, Play } from 'lucide-react'
+import { Paperclip, Upload, X, CornerUpLeft, FileVideo, FileText, Pin, Play } from 'lucide-react'
 import { sharedMediaApi } from '../../api/sharedMedia'
 import { evidenceApi } from '../../api/evidence'
 import { iepApi } from '../../api/iep'
@@ -16,7 +16,7 @@ import { getApiError } from '../../lib/apiError'
 import { formatDateTimeStr } from '../../lib/format'
 import {
   SharedMediaDetailModal, ReadStatus, UnreadDot, useMarkSharedMediaRead,
-  directionBadge, fileKind, fileIcon, formatSize, isUnreadForViewer,
+  directionBadge, ReplyQuote, fileKind, fileIcon, formatSize, isUnreadForViewer,
 } from '../../components/shared/SharedMediaDetail'
 import { useAuth } from '../../contexts/AuthContext'
 import { colors, border, surface, accentAlpha, styles } from '../../theme'
@@ -64,6 +64,8 @@ export default function SharedMediaTab({ patientId, readOnly = false }: { patien
   const [adHocOpen, setAdHocOpen] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [sharerFilter, setSharerFilter] = useState('')
+  const [replyTo, setReplyTo] = useState<BoardItem | null>(null)
+  const shareFormRef = useRef<HTMLDivElement>(null)
   const [searchParams, setSearchParams] = useSearchParams()
 
   // Opening a post the viewer is the recipient of records it as read; the modal then shows the read time.
@@ -81,11 +83,12 @@ export default function SharedMediaTab({ patientId, readOnly = false }: { patien
   })
 
   const uploadMut = useMutation({
-    mutationFn: () => sharedMediaApi.upload(patientId, { file: file ?? undefined, note: note.trim() || undefined }),
+    mutationFn: () => sharedMediaApi.upload(patientId, { file: file ?? undefined, note: note.trim() || undefined, replyTo: replyTo?.id }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['shared-media', patientId] })
       setFile(null)
       setNote('')
+      setReplyTo(null)
       if (fileInputRef.current) fileInputRef.current.value = ''
       toast('Shared', 'success')
     },
@@ -155,8 +158,19 @@ export default function SharedMediaTab({ patientId, readOnly = false }: { patien
   return (
     <div className="space-y-6">
       {!readOnly && (
+      <div ref={shareFormRef}>
       <Card>
-        <p className="text-sm font-semibold mb-2" style={{ color: colors.text.primary }}>Share a file and/or a note</p>
+        {replyTo && (
+          <div className="flex items-start gap-2 rounded-lg px-3 py-2 mb-3" style={{ background: accentAlpha(0.06), borderLeft: `3px solid ${colors.accent}` }}>
+            <CornerUpLeft size={13} className="flex-shrink-0 mt-0.5" style={{ color: colors.accent }} />
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-semibold" style={{ color: colors.accent }}>Replying to {replyTo.uploadedByName}</p>
+              <p className="text-xs line-clamp-2" style={{ color: colors.text.muted }}>{replyTo.note || replyTo.fileName || 'File'}</p>
+            </div>
+            <button type="button" onClick={() => setReplyTo(null)} aria-label="Cancel reply" className="p-1 rounded flex-shrink-0"><X size={13} /></button>
+          </div>
+        )}
+        <p className="text-sm font-semibold mb-2" style={{ color: colors.text.primary }}>{replyTo ? 'Write your reply' : 'Share a file and/or a note'}</p>
         <p className="text-xs mb-3" style={{ color: colors.text.muted }}>Videos, documents and images are all supported.</p>
 
         <textarea
@@ -208,6 +222,7 @@ export default function SharedMediaTab({ patientId, readOnly = false }: { patien
           </Button>
         </div>
       </Card>
+      </div>
       )}
 
       {canAddEvidence && (
@@ -277,6 +292,8 @@ export default function SharedMediaTab({ patientId, readOnly = false }: { patien
                   {item.evidence ? <Badge variant="purple">Video evidence</Badge> : directionBadge(item.direction)}
                 </div>
 
+                <ReplyQuote item={item} compact onOpen={() => { const o = board.find(b => b.id === item.replyToId); if (o) openItem(o) }} />
+
                 {kind === 'image' && item.fileUrl && (
                   <img src={item.fileUrl} alt={item.fileName ?? 'Shared image'}
                     className="w-full h-28 object-cover rounded-lg mb-2.5" style={{ background: surface.filterStrip }} />
@@ -320,6 +337,12 @@ export default function SharedMediaTab({ patientId, readOnly = false }: { patien
           error={deleteError}
           onDelete={canDelete(selected) ? () => { setDeleteError(null); deleteMut.mutate(selected) } : undefined}
           deleting={deleteMut.isPending}
+          onReply={!readOnly && !selected.evidence ? () => {
+            setReplyTo(selected)
+            setSelected(null)
+            setTimeout(() => shareFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50)
+          } : undefined}
+          onOpenOriginal={selected.replyToId ? () => { const o = board.find(b => b.id === selected.replyToId); if (o) openItem(o) } : undefined}
         />
       )}
 

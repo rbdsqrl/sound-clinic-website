@@ -1,12 +1,12 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Trash2, FileVideo, Image as ImageIcon, FileText, Download, Check } from 'lucide-react'
+import { Trash2, Reply, CornerUpLeft, FileVideo, Image as ImageIcon, FileText, Download, Check } from 'lucide-react'
 import { sharedMediaApi } from '../../api/sharedMedia'
 import { Button } from '../ui/Button'
 import { Badge, roleBadge } from '../ui/Badge'
 import { Modal } from '../ui/Modal'
 import { viewFile } from '../../lib/fileActions'
 import { formatDateTimeStr } from '../../lib/format'
-import { colors, border, surface } from '../../theme'
+import { colors, border, surface, accentAlpha } from '../../theme'
 import type { Role, SharedMediaResponse } from '../../types'
 
 export function formatSize(bytes: number | null): string {
@@ -86,7 +86,27 @@ export function useMarkSharedMediaRead(onUpdated?: (item: SharedMediaResponse) =
 }
 
 /** The "Shared note" popup used by the Media & Notes tab and the dashboard notes card. */
-export function SharedMediaDetailModal({ item, onClose, title = 'Shared note', onDelete, deleting, error }: {
+/** The quoted original on a reply. Clicking it opens the original when it is still on the board. */
+export function ReplyQuote({ item, onOpen, compact }: { item: SharedMediaResponse; onOpen?: () => void; compact?: boolean }) {
+  if (!item.replyToId) return null
+  const gone = item.replyToDeleted
+  const body = (
+    <>
+      <span className="flex items-center gap-1 text-[11px] font-semibold" style={{ color: colors.accent }}>
+        <CornerUpLeft size={11} /> {gone ? 'Reply to a deleted note' : `Reply to ${item.replyToAuthor ?? 'a note'}`}
+      </span>
+      {!gone && item.replyToSnippet && (
+        <span className={`block text-xs mt-0.5 ${compact ? 'line-clamp-2' : ''}`} style={{ color: colors.text.muted }}>{item.replyToSnippet}</span>
+      )}
+    </>
+  )
+  const style = { background: accentAlpha(0.06), borderLeft: `3px solid ${colors.accent}` }
+  return onOpen && !gone
+    ? <button type="button" onClick={e => { e.stopPropagation(); onOpen() }} className="block w-full text-left rounded-md px-2.5 py-1.5 mb-2.5" style={style}>{body}</button>
+    : <div className="rounded-md px-2.5 py-1.5 mb-2.5" style={style}>{body}</div>
+}
+
+export function SharedMediaDetailModal({ item, onClose, title = 'Shared note', onDelete, deleting, error, onReply, onOpenOriginal }: {
   item: SharedMediaResponse & { evidence?: { title: string } }
   onClose: () => void
   title?: string
@@ -94,6 +114,10 @@ export function SharedMediaDetailModal({ item, onClose, title = 'Shared note', o
   onDelete?: () => void
   deleting?: boolean
   error?: string | null
+  /** Shown only when given — starts a reply to this post. */
+  onReply?: () => void
+  /** Opens the post this one replies to, when the caller can find it. */
+  onOpenOriginal?: () => void
 }) {
   const selected = item
   return (
@@ -114,6 +138,8 @@ export function SharedMediaDetailModal({ item, onClose, title = 'Shared note', o
           {formatDateTimeStr(selected.createdAt)}
         </span>
       </div>
+
+      <ReplyQuote item={selected} onOpen={onOpenOriginal} />
 
       {selected.fileUrl && fileKind(selected.contentType) === 'video' && (
         <video controls className="w-full rounded-xl mb-3" style={{ maxHeight: 360, background: '#000' }}>
@@ -156,11 +182,18 @@ export function SharedMediaDetailModal({ item, onClose, title = 'Shared note', o
         <div className="mt-4"><ReadStatus item={selected} withReader /></div>
       )}
 
-      {onDelete && (
-        <div className="flex justify-end mt-5 pt-4" style={{ borderTop: `1px solid ${border.divider}` }}>
-          <Button variant="danger" loading={deleting} onClick={onDelete}>
-            <Trash2 size={14} /> Delete
-          </Button>
+      {(onDelete || onReply) && (
+        <div className="flex justify-end gap-2 mt-5 pt-4" style={{ borderTop: `1px solid ${border.divider}` }}>
+          {onReply && (
+            <Button variant="secondary" onClick={onReply}>
+              <Reply size={14} /> Reply
+            </Button>
+          )}
+          {onDelete && (
+            <Button variant="danger" loading={deleting} onClick={onDelete}>
+              <Trash2 size={14} /> Delete
+            </Button>
+          )}
         </div>
       )}
     </Modal>
