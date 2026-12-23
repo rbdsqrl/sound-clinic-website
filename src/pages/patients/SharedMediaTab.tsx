@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Paperclip, Upload, X, FileVideo, FileText, Pin, Play } from 'lucide-react'
 import { sharedMediaApi } from '../../api/sharedMedia'
@@ -62,6 +63,8 @@ export default function SharedMediaTab({ patientId, readOnly = false }: { patien
   const [selected, setSelected] = useState<BoardItem | null>(null)
   const [adHocOpen, setAdHocOpen] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [sharerFilter, setSharerFilter] = useState('')
+  const [searchParams, setSearchParams] = useSearchParams()
 
   // Opening a post the viewer is the recipient of records it as read; the modal then shows the read time.
   const markRead = useMarkSharedMediaRead(updated =>
@@ -99,6 +102,16 @@ export default function SharedMediaTab({ patientId, readOnly = false }: { patien
     enabled: canSeeEvidence,
   })
 
+  // A link from the notification email (?media=<id>) opens that note once the board has loaded.
+  const linkedMediaId = searchParams.get('media')
+  useEffect(() => {
+    if (!linkedMediaId || !items) return
+    const target = items.find(i => i.id === linkedMediaId)
+    if (target) openItem(target)
+    setSearchParams(prev => { const next = new URLSearchParams(prev); next.delete('media'); return next }, { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkedMediaId, items])
+
   const deleteMut = useMutation({
     mutationFn: (item: BoardItem) => item.evidence
       ? evidenceApi.remove(patientId, item.id.replace(/^ev-/, ''))
@@ -124,6 +137,15 @@ export default function SharedMediaTab({ patientId, readOnly = false }: { patien
     }))
   const board: BoardItem[] = [...(items ?? []), ...evidenceItems]
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  const sharers = Array.from(new Map(board.map(i => [i.uploadedById, i.uploadedByName])).entries())
+    .sort((a, b) => a[1].localeCompare(b[1]))
+  // A selected sharer who no longer has any post falls back to showing everyone.
+  // "Clinic" / "Family" are the inverse of the Shared with family / Shared with clinic badges.
+  const GROUPS: Record<string, SharedMediaResponse['direction']> = { '@clinic': 'CLINIC_TO_PARENT', '@family': 'PARENT_TO_CLINIC' }
+  const activeSharer = sharerFilter in GROUPS || sharers.some(([id]) => id === sharerFilter) ? sharerFilter : ''
+  const visibleBoard = !activeSharer ? board
+    : activeSharer in GROUPS ? board.filter(i => i.direction === GROUPS[activeSharer])
+    : board.filter(i => i.uploadedById === activeSharer)
 
   const canSubmit = !!file || note.trim().length > 0
   const canDelete = (item: BoardItem) => !readOnly && !!user && (
@@ -196,6 +218,19 @@ export default function SharedMediaTab({ patientId, readOnly = false }: { patien
         </div>
       )}
 
+      {board.length > 0 && (
+        <div className="flex items-center gap-2">
+          <label htmlFor="shared-by-filter" className="text-xs font-medium" style={{ color: colors.text.muted }}>Shared by</label>
+          <select id="shared-by-filter" value={activeSharer} onChange={e => setSharerFilter(e.target.value)} className="form-input text-xs py-1.5">
+            <option value="">Everyone</option>
+            <option value="@clinic">Clinic</option>
+            <option value="@family">Family</option>
+            <option disabled>──────────</option>
+            {sharers.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+          </select>
+        </div>
+      )}
+
       {board.length === 0 ? (
         <EmptyState
           icon={<Paperclip size={24} />}
@@ -204,7 +239,7 @@ export default function SharedMediaTab({ patientId, readOnly = false }: { patien
         />
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-5 gap-y-8 pt-2">
-          {board.map(item => {
+          {visibleBoard.map(item => {
             const kind = item.fileUrl ? fileKind(item.contentType) : null
             const unread = !item.evidence && isUnreadForViewer(item, activeRole, user?.id)
             return (
