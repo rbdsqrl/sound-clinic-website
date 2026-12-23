@@ -2552,9 +2552,8 @@ export interface CaseSummaryResponse {
   sessionsAttended: number
   sessionsUpcoming: number
   sessionsCancelled: number
-  membersAssigned: number
+  therapyCount: number
   activitiesAssigned: number
-  checklistFilled: number
   ltGoals: number
   paymentStatus: 'PENDING' | 'PARTIAL' | 'PAID' | null
 }

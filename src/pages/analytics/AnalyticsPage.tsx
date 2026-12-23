@@ -608,9 +608,8 @@ export default function AnalyticsPage() {
                 { header: 'Sessions Attended', value: c => c.sessionsAttended },
                 { header: 'Sessions Upcoming', value: c => c.sessionsUpcoming },
                 { header: 'Sessions Cancelled', value: c => c.sessionsCancelled },
-                { header: 'Members Assigned', value: c => c.membersAssigned },
+                { header: 'Therapies', value: c => c.therapyCount },
                 { header: 'Activities Assigned', value: c => c.activitiesAssigned },
-                { header: 'Checklist Filled', value: c => c.checklistFilled },
                 { header: 'LT Goals', value: c => c.ltGoals },
                 { header: 'Payment Status', value: c => c.paymentStatus ?? '' },
               ])}
@@ -636,9 +635,8 @@ export default function AnalyticsPage() {
                     <th className="pb-2 pr-4 text-right text-xs font-semibold uppercase tracking-wider">Attended</th>
                     <th className="pb-2 pr-4 text-right text-xs font-semibold uppercase tracking-wider">Upcoming</th>
                     <th className="pb-2 pr-4 text-right text-xs font-semibold uppercase tracking-wider">Cancelled</th>
-                    <th className="pb-2 pr-4 text-right text-xs font-semibold uppercase tracking-wider">Members</th>
+                    <th className="pb-2 pr-4 text-right text-xs font-semibold uppercase tracking-wider">Therapies</th>
                     <th className="pb-2 pr-4 text-right text-xs font-semibold uppercase tracking-wider">Activities</th>
-                    <th className="pb-2 pr-4 text-right text-xs font-semibold uppercase tracking-wider">Checklist</th>
                     <th className="pb-2 pr-4 text-right text-xs font-semibold uppercase tracking-wider">LT Goals</th>
                     <th className="pb-2 text-right text-xs font-semibold uppercase tracking-wider">Payment</th>
                   </tr>
@@ -659,9 +657,8 @@ export default function AnalyticsPage() {
                       <td className="py-2.5 pr-4 text-right" style={{ color: colors.text.primary, fontVariantNumeric: 'tabular-nums' }}>{c.sessionsAttended}</td>
                       <td className="py-2.5 pr-4 text-right" style={{ color: colors.text.muted, fontVariantNumeric: 'tabular-nums' }}>{c.sessionsUpcoming}</td>
                       <td className="py-2.5 pr-4 text-right" style={{ color: colors.text.muted, fontVariantNumeric: 'tabular-nums' }}>{c.sessionsCancelled}</td>
-                      <td className="py-2.5 pr-4 text-right" style={{ color: colors.text.muted, fontVariantNumeric: 'tabular-nums' }}>{c.membersAssigned}</td>
+                      <td className="py-2.5 pr-4 text-right" style={{ color: colors.text.muted, fontVariantNumeric: 'tabular-nums' }}>{c.therapyCount}</td>
                       <td className="py-2.5 pr-4 text-right" style={{ color: colors.text.muted, fontVariantNumeric: 'tabular-nums' }}>{c.activitiesAssigned}</td>
-                      <td className="py-2.5 pr-4 text-right" style={{ color: colors.text.muted, fontVariantNumeric: 'tabular-nums' }}>{c.checklistFilled}</td>
                       <td className="py-2.5 pr-4 text-right" style={{ color: colors.text.muted, fontVariantNumeric: 'tabular-nums' }}>{c.ltGoals}</td>
                       <td className="py-2.5 text-right">
                         {c.paymentStatus ? (
