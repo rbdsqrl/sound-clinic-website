@@ -57,9 +57,10 @@ const CASE_LINE_COLORS = [
   palette.amber.text, palette.green.text, palette.red.text, palette.yellow.text, palette.slate.text,
 ]
 
-type CasesMetric = 'mastery' | 'attendance' | 'sessions'
+type CasesMetric = 'score' | 'mastery' | 'attendance' | 'sessions'
 
 const CASES_METRIC_OPTIONS: { value: CasesMetric; label: string; suffix: string }[] = [
+  { value: 'score',      label: 'Session score',      suffix: '%' },
   { value: 'mastery',    label: 'Goal mastery %',    suffix: '%' },
   { value: 'attendance', label: 'Attendance %',      suffix: '%' },
   { value: 'sessions',   label: 'Sessions completed', suffix: '' },
@@ -67,6 +68,7 @@ const CASES_METRIC_OPTIONS: { value: CasesMetric; label: string; suffix: string 
 
 /** Pulls the one number a case's trend line plots for a given period, per the metric picker. */
 function casesMetricValue(bucket: AnalyticsBucket, metric: CasesMetric): number | null {
+  if (metric === 'score') return bucket.avgPerformanceScore !== null ? Math.round(bucket.avgPerformanceScore) : null
   if (metric === 'mastery') return bucket.masteryPct
   if (metric === 'sessions') return bucket.sessionsCompleted
   const total = bucket.sessionsCompleted + bucket.sessionsNoShow + bucket.sessionsCancelled
@@ -221,7 +223,7 @@ export default function AnalyticsPage() {
   // Every active case's trend in ONE request. This used to fire one patientProgress call per
   // case at once (30 cases = 30 simultaneous requests, each running several queries), which is
   // what was saturating the server's threads and database connections.
-  const [casesMetric, setCasesMetric] = useState<CasesMetric>('sessions')
+  const [casesMetric, setCasesMetric] = useState<CasesMetric>('score')
   // Clicking a name under the chart isolates that one case's line — click it again (or search
   // it out of the list) to go back to showing every case.
   const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null)
