@@ -93,7 +93,7 @@ export function AddAppointmentModal({ inquiries, defaultDate, defaultTime, onClo
         />
         {chosen?.appointmentDate && (
           <p className="text-xs" style={{ color: colors.status.warning }}>
-            {chosen.name} already has an appointment on {format(parseISO(chosen.appointmentDate), 'd MMM, h:mm a')} — saving will replace it.
+            {chosen.name} already has an appointment on {format(parseISO(chosen.appointmentDate), 'd MMM, yyyy, h:mm a')} — saving will replace it.
           </p>
         )}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

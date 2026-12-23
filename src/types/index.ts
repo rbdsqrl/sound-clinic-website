@@ -46,6 +46,8 @@ export interface InquiryResponse {
   lostReason: InquiryLostReason | null
   createdAt: string
   updatedAt: string
+  /** When it was converted, discontinued or dropped — null while open. */
+  closedAt?: string | null
 }
 
 export interface CreateInquiryRequest {

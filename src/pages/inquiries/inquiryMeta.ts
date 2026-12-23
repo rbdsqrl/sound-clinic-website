@@ -32,5 +32,5 @@ export function followUpInfo(inq: Pick<InquiryResponse, 'followUpDate' | 'status
   const days = differenceInCalendarDays(new Date(), parseISO(inq.followUpDate))
   if (days > 0) return { label: `Follow-up overdue ${days}d`, palette: 'red' }
   if (days === 0) return { label: 'Follow-up today', palette: 'yellow' }
-  return { label: `Follow-up ${format(parseISO(inq.followUpDate), 'd MMM')}`, palette: 'slate' }
+  return { label: `Follow-up ${format(parseISO(inq.followUpDate), 'd MMM, yyyy')}`, palette: 'slate' }
 }

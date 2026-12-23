@@ -327,6 +327,11 @@ function InquiryDetail({ inquiry }: { inquiry: InquiryResponse }) {
             <Input label="Follow up on" type="date" value={inquiry.followUpDate ?? ''}
               onChange={e => updateMutation.mutate(e.target.value
                 ? { followUpDate: e.target.value } : { clearFollowUp: true })} />
+            {inquiry.followUpDate && (
+              <p className="text-xs mt-1 font-medium" style={{ color: colors.text.primary }}>
+                {format(parseISO(inquiry.followUpDate), 'd MMM, yyyy')}
+              </p>
+            )}
             <div className="flex flex-wrap gap-1.5 mt-1.5">
               {followUpQuick.map(q => (
                 <button key={q.label} type="button"
@@ -367,7 +372,7 @@ function InquiryDetail({ inquiry }: { inquiry: InquiryResponse }) {
                 <span className="inline-flex items-center gap-1.5 text-xs rounded-full px-2.5 py-1 font-medium"
                   style={paletteStyle('blue', 0.12)}>
                   <CalendarDays size={11} />
-                  {format(parseISO(inquiry.appointmentDate), 'd MMM, h:mm a')}
+                  {format(parseISO(inquiry.appointmentDate), 'd MMM, yyyy, h:mm a')}
                 </span>
                 <button className="text-xs" style={{ color: colors.accent }}
                   onClick={() => setShowCalendar(true)}>Reschedule</button>

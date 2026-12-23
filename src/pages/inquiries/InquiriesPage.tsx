@@ -144,8 +144,10 @@ export function ActivityTimeline({ logs, onNavigate }: { logs: InquiryLogRespons
     )
   }
 
+  // Newest first — the logs arrive oldest first, so sort a copy; days then group in the same order.
+  const newestFirst = [...logs].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
   const grouped: { date: string; items: InquiryLogResponse[] }[] = []
-  for (const log of logs) {
+  for (const log of newestFirst) {
     const dateKey = formatDateStr(log.createdAt)
     const existing = grouped.find(g => g.date === dateKey)
     if (existing) existing.items.push(log)
@@ -942,9 +944,9 @@ export default function InquiriesPage() {
           ) : (
             <>
               {/* Desktop header */}
-              <div className="hidden md:grid grid-cols-[2fr_1fr_2.5fr_1.5fr_1.5fr_44px] gap-5 px-5 py-3 border-b"
+              <div className="hidden md:grid grid-cols-[2fr_1.1fr_1.3fr_1.1fr_1.1fr_1.5fr_44px] gap-5 px-5 py-3 border-b"
                 style={{ borderColor: border.divider, background: surface.rowHover }}>
-                {['Name', 'Phone', 'Reason', 'Status', 'Next Action', ''].map(h => (
+                {['Name', 'Phone', 'Status', 'Start Date', 'Close Date', 'Next Action', ''].map(h => (
                   <span key={h} className="text-xs font-semibold uppercase tracking-wider"
                     style={{ color: colors.text.muted }}>{h}</span>
                 ))}
@@ -958,7 +960,7 @@ export default function InquiriesPage() {
                   onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}>
 
                   {/* Desktop */}
-                  <div className="hidden md:grid grid-cols-[2fr_1fr_2.5fr_1.5fr_1.5fr_44px] gap-5 items-center px-5 py-4">
+                  <div className="hidden md:grid grid-cols-[2fr_1.1fr_1.3fr_1.1fr_1.1fr_1.5fr_44px] gap-5 items-center px-5 py-4">
                     {/* Name */}
                     <button className="flex items-center gap-2.5 text-left min-w-0" onClick={() => openInquiry(inq)}>
                       <Avatar
@@ -978,7 +980,7 @@ export default function InquiriesPage() {
                         {inq.appointmentDate && (
                           <p className="text-xs flex items-center gap-1" style={{ color: colors.accent }}>
                             <CalendarDays size={10} />
-                            {format(parseISO(inq.appointmentDate), 'd MMM, h:mm a')}
+                            {format(parseISO(inq.appointmentDate), 'd MMM, yyyy, h:mm a')}
                           </p>
                         )}
                       </div>
@@ -989,14 +991,16 @@ export default function InquiriesPage() {
                       <Phone size={12} className="flex-shrink-0" />
                       <span className="truncate">{inq.phone}</span>
                     </button>
-                    {/* Reason */}
-                    <button className="text-sm truncate text-left min-w-0" style={{ color: colors.text.muted }}
-                      onClick={() => openInquiry(inq)}>
-                      {inq.reason ?? <span style={{ color: colors.text.dim }}>—</span>}
-                    </button>
                     {/* Status */}
                     <button className="flex items-center" onClick={() => openInquiry(inq)}>
                       <StatusBadge status={inq.status} />
+                    </button>
+                    {/* Start / close dates */}
+                    <button className="text-sm text-left" style={{ color: colors.text.muted }} onClick={() => openInquiry(inq)}>
+                      {format(parseISO(inq.createdAt), 'd MMM, yyyy')}
+                    </button>
+                    <button className="text-sm text-left" style={{ color: colors.text.muted }} onClick={() => openInquiry(inq)}>
+                      {inq.closedAt ? format(parseISO(inq.closedAt), 'd MMM, yyyy') : <span style={{ color: colors.text.dim }}>—</span>}
                     </button>
                     {/* Next Action */}
                     <div className="flex items-center">
@@ -1040,14 +1044,11 @@ export default function InquiriesPage() {
                           </div>
                           <div className="flex items-center gap-2 mt-0.5">
                             <p className="text-xs" style={{ color: colors.text.muted }}>
-                              {inq.phone} · {formatDateStr(inq.createdAt)}
+                              {inq.phone} · {format(parseISO(inq.createdAt), 'd MMM, yyyy')}{inq.closedAt ? ` → ${format(parseISO(inq.closedAt), 'd MMM, yyyy')}` : ''}
                             </p>
                             <SourceBadge source={inq.source} />
                             <FollowUpBadge inq={inq} />
                           </div>
-                          {inq.reason && (
-                            <p className="text-xs truncate mt-0.5" style={{ color: colors.text.muted }}>{inq.reason}</p>
-                          )}
                         </div>
                       </div>
                     </button>

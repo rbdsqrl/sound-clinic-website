@@ -280,7 +280,7 @@ function UpcomingSidebar({
                   </p>
                   <p className="text-xs flex items-center gap-1 mt-0.5" style={{ color: colors.accent }}>
                     <CalendarDays size={10} />
-                    {format(parseISO(inq.appointmentDate!), 'd MMM, h:mm a')}
+                    {format(parseISO(inq.appointmentDate!), 'd MMM, yyyy, h:mm a')}
                   </p>
                   {inq.reason && (
                     <p className="text-xs truncate mt-0.5" style={{ color: colors.text.muted }}>{inq.reason}</p>
