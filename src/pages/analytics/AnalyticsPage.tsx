@@ -221,7 +221,7 @@ export default function AnalyticsPage() {
   // Every active case's trend in ONE request. This used to fire one patientProgress call per
   // case at once (30 cases = 30 simultaneous requests, each running several queries), which is
   // what was saturating the server's threads and database connections.
-  const [casesMetric, setCasesMetric] = useState<CasesMetric>('mastery')
+  const [casesMetric, setCasesMetric] = useState<CasesMetric>('sessions')
   // Clicking a name under the chart isolates that one case's line — click it again (or search
   // it out of the list) to go back to showing every case.
   const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null)
@@ -1487,6 +1487,7 @@ export default function AnalyticsPage() {
                 label: format(parseISO(sp.sessionDate + 'T00:00:00'), 'd MMM'),
                 value: sp.performanceScore,
                 meta: sp.adHoc ? 'ad-hoc' : `session ${sp.sessionNumber}`,
+                group: sp.therapy ?? 'Other',
               }))}
               variant="line"
             />

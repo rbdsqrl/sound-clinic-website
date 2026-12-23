@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { colors, border, surface } from '../../theme'
+import { colors, border, surface, palette } from '../../theme'
 import { scoreColor } from '../ui/PerformanceScore'
 
 const PAD = { top: 16, right: 16, bottom: 30, left: 40 }
@@ -10,7 +10,14 @@ export interface ScorePoint {
   value: number | null
   /** Shown under the label in the tooltip. */
   meta?: string
+  /** Which line the point belongs to (e.g. a therapy). With more than one group each gets its own colour and a legend. */
+  group?: string
 }
+
+const GROUP_COLORS = [
+  palette.blue.text, palette.teal.text, palette.purple.text, palette.amber.text,
+  palette.pink.text, palette.green.text, palette.red.text, palette.slate.text,
+]
 
 /**
  * Session performance, 0-100.
@@ -43,17 +50,23 @@ export default function ScoreChart({
   }
   const y = (v: number) => PAD.top + ((100 - v) / 100) * plotH
 
-  /** Contiguous runs of scored points, so gaps stay gaps. */
+  const groups = useMemo(() => Array.from(new Set(points.map(p => p.group ?? ''))), [points])
+  const groupColor = (g: string) => groups.length > 1 ? GROUP_COLORS[groups.indexOf(g) % GROUP_COLORS.length] : colors.accent
+
+  /** Contiguous runs of scored points per group, so gaps stay gaps and each therapy is its own line. */
   const runs = useMemo(() => {
-    const out: { i: number; v: number }[][] = []
-    let cur: { i: number; v: number }[] = []
-    points.forEach((p, i) => {
-      if (p.value === null) { if (cur.length) out.push(cur); cur = [] }
-      else cur.push({ i, v: p.value })
-    })
-    if (cur.length) out.push(cur)
+    const out: { group: string; pts: { i: number; v: number }[] }[] = []
+    for (const g of groups) {
+      let cur: { i: number; v: number }[] = []
+      points.forEach((p, i) => {
+        if ((p.group ?? '') !== g) return
+        if (p.value === null) { if (cur.length) out.push({ group: g, pts: cur }); cur = [] }
+        else cur.push({ i, v: p.value })
+      })
+      if (cur.length) out.push({ group: g, pts: cur })
+    }
     return out
-  }, [points])
+  }, [points, groups])
 
   const scored = points.filter(p => p.value !== null).length
   if (scored === 0) {
@@ -69,6 +82,16 @@ export default function ScoreChart({
     : 0
 
   return (
+    <div>
+    {groups.length > 1 && (
+      <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1">
+        {groups.map(g => (
+          <span key={g} className="flex items-center gap-1.5 text-xs" style={{ color: colors.text.muted }}>
+            <span className="h-2 w-2 rounded-full" style={{ background: groupColor(g) }} />{g || 'Other'}
+          </span>
+        ))}
+      </div>
+    )}
     <div className="overflow-x-auto">
       <svg width={width} height={height} role="img"
         aria-label="Session performance score over time">
@@ -84,14 +107,15 @@ export default function ScoreChart({
 
         {variant === 'line' ? (
           runs.map((run, ri) => {
-            const d = run.map((p, k) => `${k === 0 ? 'M' : 'L'} ${x(p.i)} ${y(p.v)}`).join(' ')
+            const c = groupColor(run.group)
+            const d = run.pts.map((p, k) => `${k === 0 ? 'M' : 'L'} ${x(p.i)} ${y(p.v)}`).join(' ')
             return (
               <g key={ri}>
-                <path d={d} fill="none" stroke={colors.accent} strokeWidth={2}
+                <path d={d} fill="none" stroke={c} strokeWidth={2}
                   strokeLinejoin="round" strokeLinecap="round" />
-                {run.map(p => (
+                {run.pts.map(p => (
                   <circle key={p.i} cx={x(p.i)} cy={y(p.v)} r={hover === p.i ? 5 : 3.5}
-                    fill={surface.card} stroke={colors.accent} strokeWidth={2} />
+                    fill={surface.card} stroke={c} strokeWidth={2} />
                 ))}
               </g>
             )
@@ -104,7 +128,7 @@ export default function ScoreChart({
               width={barW}
               height={plotH + PAD.top - y(p.value)}
               rx={3}
-              fill={scoreColor(p.value)}
+              fill={groups.length > 1 ? groupColor(p.group ?? '') : scoreColor(p.value)}
               opacity={hover === null || hover === i ? 0.9 : 0.45}
             />
           ))
@@ -135,11 +159,12 @@ export default function ScoreChart({
               stroke={colors.accent} strokeWidth={1} strokeDasharray="3 3" opacity={0.6} />
             <text x={x(hover)} y={PAD.top - 4} textAnchor="middle"
               fontSize={11} fontWeight={700} fill={colors.text.heading}>
-              {points[hover].value}%{points[hover].meta ? ` · ${points[hover].meta}` : ''}
+              {points[hover].value}%{points[hover].group ? ` · ${points[hover].group}` : ''}{points[hover].meta ? ` · ${points[hover].meta}` : ''}
             </text>
           </g>
         )}
       </svg>
+    </div>
     </div>
   )
 }

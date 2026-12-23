@@ -2080,6 +2080,8 @@ export interface AnalyticsSessionPoint {
   /** 0-100, the therapist's score for that session. */
   performanceScore: number
   adHoc: boolean
+  /** The therapy (program) the session belongs to — null when it can't be resolved. */
+  therapy?: string | null
 }
 
 /** How much moving around a plan has needed. */

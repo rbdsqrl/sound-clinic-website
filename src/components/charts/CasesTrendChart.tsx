@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { colors, border, surface } from '../../theme'
 
 export interface CaseTrendSeries {
@@ -30,14 +30,41 @@ const PAD = { top: 16, right: 16, bottom: 30, left: 40 }
  */
 export default function CasesTrendChart({ periods, series, yMax, valueSuffix = '', height = 280 }: Props) {
   const svgRef = useRef<SVGSVGElement>(null)
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const tipRef = useRef<HTMLDivElement>(null)
   const [hover, setHover] = useState<number | null>(null)
+  // A clicked day stays open (scrollable) until another day is clicked or the click lands elsewhere.
+  const [pinned, setPinned] = useState<number | null>(null)
+  const [containerW, setContainerW] = useState(0)
+
+  // The chart always fills the available width; only a range too long to fit at a readable spacing scrolls.
+  useEffect(() => {
+    const el = wrapRef.current
+    if (!el) return
+    const update = () => setContainerW(el.clientWidth)
+    update()
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
+  useEffect(() => {
+    if (pinned === null) return
+    const close = (e: MouseEvent) => {
+      const t = e.target as Node
+      if (tipRef.current?.contains(t) || svgRef.current?.contains(t)) return
+      setPinned(null)
+    }
+    document.addEventListener('mousedown', close)
+    return () => document.removeEventListener('mousedown', close)
+  }, [pinned])
 
   const resolvedMax = yMax ?? Math.max(
     4,
     ...series.flatMap(s => s.values.filter((v): v is number => v !== null)),
   )
 
-  const width = Math.max(560, periods.length * 52)
+  const width = Math.max(containerW || 560, periods.length * 52)
   const plotW = width - PAD.left - PAD.right
   const plotH = height - PAD.top - PAD.bottom
 
@@ -65,14 +92,20 @@ export default function CasesTrendChart({ periods, series, yMax, valueSuffix = '
     [series],
   )
 
-  const handleMove = (e: React.MouseEvent<SVGSVGElement>) => {
+  const periodAt = (e: React.MouseEvent<SVGSVGElement>): number | null => {
     const rect = svgRef.current?.getBoundingClientRect()
-    if (!rect || periods.length === 0) return
+    if (!rect || periods.length === 0) return null
     const px = ((e.clientX - rect.left) / rect.width) * width
     const ratio = (px - PAD.left) / (plotW || 1)
     const idx = Math.round(ratio * (periods.length - 1))
-    setHover(Math.min(periods.length - 1, Math.max(0, idx)))
+    return Math.min(periods.length - 1, Math.max(0, idx))
   }
+  const handleMove = (e: React.MouseEvent<SVGSVGElement>) => setHover(periodAt(e))
+  const handleClick = (e: React.MouseEvent<SVGSVGElement>) => {
+    const idx = periodAt(e)
+    setPinned(cur => (idx === null ? null : idx === cur ? cur : idx))
+  }
+  const active = pinned ?? hover
 
   const tick = periods.length > 14 ? Math.ceil(periods.length / 8) : 1
 
@@ -80,9 +113,9 @@ export default function CasesTrendChart({ periods, series, yMax, valueSuffix = '
     ? Array.from({ length: resolvedMax + 1 }, (_, i) => i)
     : [0, 0.25, 0.5, 0.75, 1].map(f => Math.round(f * resolvedMax))
 
-  const activeRows = hover !== null
+  const activeRows = active !== null
     ? series
-        .map(s => ({ name: s.name, color: s.color, value: s.values[hover!] }))
+        .map(s => ({ name: s.name, color: s.color, value: s.values[active!] }))
         .filter(r => r.value !== null)
         .sort((a, b) => (b.value ?? 0) - (a.value ?? 0))
     : []
@@ -96,7 +129,7 @@ export default function CasesTrendChart({ periods, series, yMax, valueSuffix = '
   }
 
   return (
-    <div className="relative overflow-x-auto">
+    <div ref={wrapRef} className="relative overflow-x-auto">
       <svg
         ref={svgRef}
         width={width}
@@ -106,7 +139,8 @@ export default function CasesTrendChart({ periods, series, yMax, valueSuffix = '
         aria-label="Case trend comparison"
         onMouseMove={handleMove}
         onMouseLeave={() => setHover(null)}
-        style={{ display: 'block' }}
+        onClick={handleClick}
+        style={{ display: 'block', cursor: 'pointer' }}
       >
         {/* Gridlines */}
         {ticks.map(v => (
@@ -125,23 +159,28 @@ export default function CasesTrendChart({ periods, series, yMax, valueSuffix = '
             const line = run.map((p, j) => `${j === 0 ? 'M' : 'L'}${x(p.i)},${y(p.v)}`).join(' ')
             return (
               <path key={`${s.id}-${ri}`} d={line} fill="none" stroke={s.color} strokeWidth={2}
-                strokeLinecap="round" strokeLinejoin="round" opacity={hover !== null ? 0.35 : 0.9} />
+                strokeLinecap="round" strokeLinejoin="round" opacity={active !== null ? 0.35 : 0.9} />
             )
           }),
         )}
 
-        {/* Highlighted points at the hovered period */}
-        {hover !== null && series.map(s => {
-          const v = s.values[hover]
+        {/* A dot at every logged day, so a flat run reads as days rather than a line */}
+        {series.map(s => s.values.map((v, i) => v === null ? null : (
+          <circle key={`${s.id}-${i}`} cx={x(i)} cy={y(v)} r={2.5} fill={s.color} opacity={active !== null ? 0.4 : 0.9} pointerEvents="none" />
+        )))}
+
+        {/* Highlighted points at the active period */}
+        {active !== null && series.map(s => {
+          const v = s.values[active]
           if (v === null) return null
           return (
-            <circle key={s.id} cx={x(hover)} cy={y(v)} r={4} fill={s.color} stroke={surface.card} strokeWidth={1.5} />
+            <circle key={s.id} cx={x(active)} cy={y(v)} r={4} fill={s.color} stroke={surface.card} strokeWidth={1.5} />
           )
         })}
 
         {/* Crosshair */}
-        {hover !== null && (
-          <line x1={x(hover)} x2={x(hover)} y1={PAD.top} y2={PAD.top + plotH}
+        {active !== null && (
+          <line x1={x(active)} x2={x(active)} y1={PAD.top} y2={PAD.top + plotH}
             stroke={colors.text.dim} strokeWidth={1} strokeDasharray="3 3" pointerEvents="none" />
         )}
 
@@ -155,16 +194,19 @@ export default function CasesTrendChart({ periods, series, yMax, valueSuffix = '
         )}
       </svg>
 
-      {/* Tooltip — every case's value at the hovered period, highest first */}
-      {hover !== null && activeRows.length > 0 && (
+      {/* Day stats — every case's value on the active day, highest first. Hovering previews it; clicking pins it
+          open (scrollable) until another day is clicked or a click lands outside the chart. */}
+      {active !== null && activeRows.length > 0 && (
         <div
-          className="pointer-events-none absolute z-10 max-h-56 overflow-y-auto rounded-lg px-3 py-2 text-xs shadow-lg"
+          ref={tipRef}
+          className={`absolute z-10 max-h-56 overflow-y-auto rounded-lg px-3 py-2 text-xs shadow-lg ${pinned !== null ? '' : 'pointer-events-none'}`}
           style={{
-            background: surface.card, border: border.card, color: colors.text.primary,
-            left: Math.min(Math.max((x(hover) / width) * 100, 4), 70) + '%', top: 8, minWidth: 170,
+            background: surface.card, border: border.card, color: colors.text.primary, top: 8, minWidth: 170, maxWidth: 260,
+            left: x(active) + 12,
+            transform: x(active) + 12 + 260 > width ? 'translateX(calc(-100% - 24px))' : undefined,
           }}
         >
-          <div className="mb-1 font-semibold" style={{ color: colors.text.heading }}>{periods[hover].label}</div>
+          <div className="mb-1 font-semibold" style={{ color: colors.text.heading }}>{periods[active].label}</div>
           {activeRows.map(r => (
             <div key={r.name} className="mt-0.5 flex items-center justify-between gap-3">
               <span className="flex min-w-0 items-center gap-1.5">

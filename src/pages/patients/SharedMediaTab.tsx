@@ -140,15 +140,10 @@ export default function SharedMediaTab({ patientId, readOnly = false }: { patien
     }))
   const board: BoardItem[] = [...(items ?? []), ...evidenceItems]
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-  const sharers = Array.from(new Map(board.map(i => [i.uploadedById, i.uploadedByName])).entries())
-    .sort((a, b) => a[1].localeCompare(b[1]))
-  // A selected sharer who no longer has any post falls back to showing everyone.
-  // "Clinic" / "Family" are the inverse of the Shared with family / Shared with clinic badges.
-  const GROUPS: Record<string, SharedMediaResponse['direction']> = { '@clinic': 'CLINIC_TO_PARENT', '@family': 'PARENT_TO_CLINIC' }
-  const activeSharer = sharerFilter in GROUPS || sharers.some(([id]) => id === sharerFilter) ? sharerFilter : ''
-  const visibleBoard = !activeSharer ? board
-    : activeSharer in GROUPS ? board.filter(i => i.direction === GROUPS[activeSharer])
-    : board.filter(i => i.uploadedById === activeSharer)
+  // "By Parent" = posts the family shared with the clinic; "By Clinic" = posts the care team shared with the family.
+  const visibleBoard = sharerFilter === 'PARENT' ? board.filter(i => i.direction === 'PARENT_TO_CLINIC')
+    : sharerFilter === 'CLINIC' ? board.filter(i => i.direction === 'CLINIC_TO_PARENT')
+    : board
 
   const canSubmit = !!file || note.trim().length > 0
   const canDelete = (item: BoardItem) => !readOnly && !!user && (
@@ -234,15 +229,14 @@ export default function SharedMediaTab({ patientId, readOnly = false }: { patien
       )}
 
       {board.length > 0 && (
-        <div className="flex items-center gap-2">
-          <label htmlFor="shared-by-filter" className="text-xs font-medium" style={{ color: colors.text.muted }}>Shared by</label>
-          <select id="shared-by-filter" value={activeSharer} onChange={e => setSharerFilter(e.target.value)} className="form-input text-xs py-1.5">
-            <option value="">Everyone</option>
-            <option value="@clinic">Clinic</option>
-            <option value="@family">Family</option>
-            <option disabled>──────────</option>
-            {sharers.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-          </select>
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          {([['', 'All'], ['PARENT', 'By Parent'], ['CLINIC', 'By Clinic']] as const).map(([value, label]) => (
+            <button key={value} type="button" onClick={() => setSharerFilter(value)}
+              className="flex-shrink-0 whitespace-nowrap px-3 py-1.5 rounded-full text-sm"
+              style={sharerFilter === value ? styles.filterTabActive : styles.filterTabInactive}>
+              {label}
+            </button>
+          ))}
         </div>
       )}
 
