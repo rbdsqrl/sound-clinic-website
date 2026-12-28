@@ -45,7 +45,7 @@ export const STATUS_META: Record<InquiryStatus, {
   icon: React.ElementType
   style: React.CSSProperties
 }> = {
-  NEW:                    { label: 'New',                    icon: Inbox,          style: paletteStyle('blue',   0.12) },
+  NEW:                    { label: 'Not Contacted',          icon: Inbox,          style: paletteStyle('blue',   0.12) },
   ATTEMPTED_CONTACT:      { label: 'Attempted Contact',      icon: PhoneCall,      style: paletteStyle('yellow', 0.12) },
   CONTACTED:              { label: 'Contacted',              icon: RefreshCw,      style: paletteStyle('yellow', 0.12) },
   CONSULTATION_SCHEDULED: { label: 'Consultation Scheduled', icon: CalendarDays,   style: paletteStyle('blue',   0.12) },
@@ -78,14 +78,14 @@ const JOURNEY_STATUSES: InquiryStatus[] = [
 ]
 
 const TABS: { label: string; value: InquiryStatus | 'ALL' }[] = [
-  { label: 'All',       value: 'ALL' },
-  { label: 'New',       value: 'NEW' },
+  { label: 'Not Contacted', value: 'NEW' },
   { label: 'Attempted', value: 'ATTEMPTED_CONTACT' },
   { label: 'Contacted', value: 'CONTACTED' },
   { label: 'Scheduled', value: 'CONSULTATION_SCHEDULED' },
   { label: 'Visited',   value: 'VISITED' },
   { label: 'Converted', value: 'CONVERTED' },
   { label: 'Dropped',   value: 'DROPPED' },
+  { label: 'All',       value: 'ALL' },
 ]
 
 // ── Source ─────────────────────────────────────────────────────────────────────
@@ -774,16 +774,26 @@ export default function InquiriesPage() {
 
   const [mainTab,       setMainTab]       = useState<'list' | 'analytics'>('list')
   const [pageView,      setPageView]      = useState<'list' | 'calendar'>('list')
-  const [activeTab,     setActiveTab]     = useState<InquiryStatus | 'ALL'>('ALL')
+  const [activeTab,     setActiveTab]     = useState<InquiryStatus | 'ALL'>('NEW')
   const [mineOnly,      setMineOnly]      = useState(false)
   const [actionTarget,  setActionTarget]  = useState<InquiryResponse | null>(null)
   const [convertTarget, setConvertTarget] = useState<InquiryResponse | null>(null)
   const [addOpen,       setAddOpen]       = useState(false)
   const [apptDraft,     setApptDraft]     = useState<{ date?: Date; time?: string } | null>(null)
   const qc = useQueryClient()
+  // Fetch only the tab in focus. Keys all start with 'inquiries', so the existing
+  // invalidateQueries({ queryKey: ['inquiries'] }) calls refresh every cached tab.
   const { data: inquiries, isLoading } = useQuery({
-    queryKey: ['inquiries'],
+    queryKey: ['inquiries', activeTab],
+    queryFn: () => inquiriesApi.list(activeTab === 'ALL' ? undefined : activeTab),
+    enabled: pageView === 'list',
+  })
+
+  // The calendar plots appointments across every status, so it needs the full list — but only when shown.
+  const { data: calendarInquiries = [] } = useQuery({
+    queryKey: ['inquiries', 'ALL'],
     queryFn: () => inquiriesApi.list(),
+    enabled: pageView === 'calendar',
   })
 
   const { data: assignees = [] } = useQuery({
@@ -792,18 +802,15 @@ export default function InquiriesPage() {
   })
 
   const { data: analytics } = useQuery({
-    queryKey: ['inquiries-analytics'],
+    queryKey: ['inquiries', 'analytics'],
     queryFn: () => inquiriesApi.getAnalytics(),
   })
 
-  if (isLoading) return <PageLoader />
-
   const all = inquiries ?? []
 
-  const counts = (Object.keys(STATUS_META) as InquiryStatus[]).reduce(
-    (acc, s) => ({ ...acc, [s]: all.filter(i => i.status === s).length }),
-    {} as Record<InquiryStatus, number>
-  )
+  // Tab counts come from the analytics endpoint so they don't depend on which tab is loaded.
+  const counts = (analytics?.countByStatus ?? {}) as Partial<Record<InquiryStatus, number>>
+  const totalCount = analytics?.totalCount ?? 0
 
   const byStatus = activeTab === 'ALL' ? all : all.filter(i => i.status === activeTab)
   const displayed = mineOnly ? byStatus.filter(i => i.assignedTo === user?.id) : byStatus
@@ -860,8 +867,7 @@ export default function InquiriesPage() {
           onAdded={() => {
             setAddOpen(false)
             qc.invalidateQueries({ queryKey: ['inquiries'] })
-            qc.invalidateQueries({ queryKey: ['inquiry-analytics'] })
-          }}
+                      }}
         />
       )}
 
@@ -877,7 +883,7 @@ export default function InquiriesPage() {
             onChange={e => setActiveTab(e.target.value as InquiryStatus | 'ALL')}
             options={TABS.map(t => ({
               value: t.value,
-              label: `${t.label} (${t.value === 'ALL' ? all.length : (counts[t.value as InquiryStatus] ?? 0)})`,
+              label: `${t.label} (${t.value === 'ALL' ? totalCount : (counts[t.value as InquiryStatus] ?? 0)})`,
             }))}
           />
         </div>
@@ -888,7 +894,7 @@ export default function InquiriesPage() {
               style={activeTab === t.value ? styles.filterTabActive : styles.filterTabInactive}>
               {t.label}
               <span className="ml-1.5 opacity-60">
-                {t.value === 'ALL' ? all.length : (counts[t.value as InquiryStatus] ?? 0)}
+                {t.value === 'ALL' ? totalCount : (counts[t.value as InquiryStatus] ?? 0)}
               </span>
             </button>
           ))}
@@ -917,7 +923,7 @@ export default function InquiriesPage() {
       {/* Calendar view */}
       {pageView === 'calendar' && (
         <CalendarView
-          inquiries={all}
+          inquiries={calendarInquiries}
           onSelect={openInquiry}
           onAction={canHandleOutcomes ? setActionTarget : undefined}
           onAddAppointment={canAddInquiry ? (date, time) => setApptDraft({ date, time }) : undefined}
@@ -926,7 +932,7 @@ export default function InquiriesPage() {
 
       {apptDraft && (
         <AddAppointmentModal
-          inquiries={all}
+          inquiries={calendarInquiries}
           defaultDate={apptDraft.date}
           defaultTime={apptDraft.time}
           onClose={() => setApptDraft(null)}
@@ -936,7 +942,9 @@ export default function InquiriesPage() {
       {/* Table */}
       {pageView === 'list' && (
         <Card padding={false}>
-          {displayed.length === 0 ? (
+          {isLoading ? (
+            <PageLoader />
+          ) : displayed.length === 0 ? (
             <div className="flex flex-col items-center py-16 gap-2">
               <Inbox size={32} style={{ color: colors.text.muted }} />
               <p className="text-sm" style={{ color: colors.text.muted }}>No inquiries found</p>
@@ -1203,7 +1211,7 @@ export default function InquiriesPage() {
           {JOURNEY_STATUSES.map(s => {
             const meta  = STATUS_META[s]
             const Icon  = meta.icon
-            const count = analytics?.countByStatus[s] ?? counts[s] ?? 0
+            const count = counts[s] ?? 0
             const pct   = funnelBase > 0 ? Math.round((count / funnelBase) * 100) : 0
             return (
               <button key={s}

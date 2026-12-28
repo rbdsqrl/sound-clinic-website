@@ -185,7 +185,7 @@ const STATE_CONFIG: Partial<Record<InquiryStatus, StateConfig>> = {
       {
         id: 'REOPEN',
         label: 'Reopen inquiry',
-        description: 'Move back to New for follow-up',
+        description: 'Move back to Not Contacted for follow-up',
         icon: RefreshCw,
         palette: 'blue',
       },
@@ -199,7 +199,7 @@ const STATE_CONFIG: Partial<Record<InquiryStatus, StateConfig>> = {
       {
         id: 'REOPEN',
         label: 'Reopen inquiry',
-        description: 'Move back to New for follow-up',
+        description: 'Move back to Not Contacted for follow-up',
         icon: RefreshCw,
         palette: 'blue',
       },
