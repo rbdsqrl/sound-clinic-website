@@ -144,6 +144,12 @@ export const analyticsApi = {
       .then(r => r.data.data),
 
   /** Flat session log + KPI strip for the Schedule tab. All filters optional. */
+  /** Whole-window Excel workbook (therapists, children, sessions, charts). Admin roles only. */
+  exportExcel: (from: string, to: string): Promise<Blob> =>
+    client
+      .get<Blob>('/analytics/export', { params: { from, to }, responseType: 'blob' })
+      .then(r => r.data),
+
   schedule: (from: string, to: string, filters?: { patientId?: string; therapistId?: string; programId?: string }) =>
     client
       .get<ApiResponse<ScheduleResponse>>('/analytics/sessions', { params: { from, to, ...filters } })

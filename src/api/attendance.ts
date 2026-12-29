@@ -19,6 +19,10 @@ export const attendanceApi = {
   today: () =>
     client.get<ApiResponse<AttendanceResponse | null>>('/attendance/today').then(r => r.data.data),
 
+  /** The latest earlier day the caller checked in but never out, or null. */
+  pendingCheckout: () =>
+    client.get<ApiResponse<AttendanceResponse | null>>('/attendance/pending-checkout').then(r => r.data.data),
+
   listMine: () =>
     client.get<ApiResponse<AttendanceResponse[]>>('/attendance/my').then(r => r.data.data),
 

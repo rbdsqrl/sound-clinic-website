@@ -30,6 +30,7 @@ import { childStatusBadge, type ChildStatus } from '../../components/ui/Badge'
 import { format, parseISO, addDays, startOfMonth, endOfMonth, subMonths, addMonths } from 'date-fns'
 import EvidenceReport from './EvidenceReport'
 import { exportRowsAsCsv } from '../../lib/exportCsv'
+import { saveBlob } from '../../lib/fileActions'
 import { ROUTES } from '../../lib/routes'
 import { formatTimeStr, formatDateStr } from '../../lib/format'
 
@@ -100,6 +101,9 @@ function defaultWindow() {
 export default function AnalyticsPage() {
   const { activeRole } = useAuth()
   const isParentUser = activeRole === 'PARENT'
+  const canExportExcel = activeRole === 'CLINIC_HEAD' || activeRole === 'OFFICE_ADMIN' || activeRole === 'BUSINESS_OWNER'
+  const [exporting, setExporting] = useState(false)
+  const [exportError, setExportError] = useState('')
 
   const [tab, setTab] = useUrlTab<TabKey>(TABS.map(t => t.key), 'overview')
   const [granularity, setGranularity] = useState<Granularity>('DAILY')
@@ -397,15 +401,52 @@ export default function AnalyticsPage() {
     )
   }
 
+  const exportExcel = async () => {
+    setExportError('')
+    setExporting(true)
+    try {
+      const blob = await analyticsApi.exportExcel(range.from, range.to)
+      await saveBlob(`analytics-${range.from}-to-${range.to}.xlsx`, blob)
+    } catch (err) {
+      // The error body arrives as a Blob because the request asked for one.
+      let message = 'Could not export the analytics. Please try again.'
+      const data = (err as { response?: { data?: unknown } }).response?.data
+      if (data instanceof Blob) {
+        try { message = JSON.parse(await data.text()).message ?? message } catch { /* keep default */ }
+      }
+      setExportError(message)
+    } finally {
+      setExporting(false)
+    }
+  }
+
   return (
     <div className="mx-auto max-w-7xl space-y-5">
-      <div>
-        <h1 className="text-lg font-bold md:text-xl" style={{ color: colors.text.heading }}>
-          Analytics
-        </h1>
-        <p className="mt-0.5 text-sm" style={{ color: colors.text.muted }}>
-          Engagement, caseload and clinical-outcome analytics across the organisation
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-lg font-bold md:text-xl" style={{ color: colors.text.heading }}>
+            Analytics
+          </h1>
+          <p className="mt-0.5 text-sm" style={{ color: colors.text.muted }}>
+            Engagement, caseload and clinical-outcome analytics across the organisation
+          </p>
+        </div>
+        {canExportExcel && (
+          <div className="flex flex-col items-end gap-1">
+            <button
+              onClick={exportExcel}
+              disabled={exporting}
+              title={`Download every therapist, child and session from ${range.from} to ${range.to} as an Excel workbook`}
+              className="flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium disabled:opacity-40"
+              style={{ background: surface.rowHover, color: colors.text.primary }}
+            >
+              <Download size={14} /> {exporting ? 'Preparing…' : 'Export Excel'}
+            </button>
+            {exportError && (
+              <span className="text-xs" style={{ color: colors.status.danger }}>{exportError}</span>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Tabs */}

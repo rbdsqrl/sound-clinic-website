@@ -6,6 +6,7 @@ import { attendanceApi } from '../../api/attendance'
 import { clinicsApi } from '../../api/clinics'
 import { organisationApi } from '../../api/organisation'
 import { useAuth } from '../../contexts/AuthContext'
+import { format, parseISO } from 'date-fns'
 import { Select } from '../../components/ui/Select'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
@@ -89,7 +90,7 @@ function ReadinessPill({ ok, bad = false, icon, label }: { ok: boolean; bad?: bo
 }
 
 export default function AttendancePage({ asTab = false }: { asTab?: boolean }) {
-  const { user, refreshUser } = useAuth()
+  const { user, refreshUser, activeRole } = useAuth()
   const { toast } = useToast()
   const qc = useQueryClient()
 
@@ -134,6 +135,12 @@ export default function AttendancePage({ asTab = false }: { asTab?: boolean }) {
   const { data: today, isLoading: loadingToday } = useQuery({
     queryKey: ['attendance', 'today'],
     queryFn: () => attendanceApi.today(),
+  })
+
+  // A previous day left without a check-out — warn at the next check-in so it gets corrected.
+  const { data: pendingCheckout } = useQuery({
+    queryKey: ['attendance', 'pending-checkout'],
+    queryFn: () => attendanceApi.pendingCheckout(),
   })
 
   const { data: clinics = [] } = useQuery({
@@ -467,6 +474,25 @@ export default function AttendancePage({ asTab = false }: { asTab?: boolean }) {
 
   return (
     <div className={asTab ? 'max-w-2xl space-y-6' : 'p-4 md:p-6 lg:p-8 max-w-2xl mx-auto space-y-6'}>
+      {pendingCheckout && (
+        <div
+          className="flex items-start gap-2.5 rounded-xl px-4 py-3"
+          style={{ background: warningAlpha(0.1) }}
+          role="alert"
+        >
+          <AlertTriangle size={16} style={{ color: colors.status.warning, flexShrink: 0, marginTop: 2 }} />
+          <div className="text-sm" style={{ color: colors.text.primary }}>
+            <p className="font-semibold">
+              You did not check out on {format(parseISO(pendingCheckout.attendanceDate), 'EEEE, d MMM yyyy')}
+            </p>
+            <p className="mt-0.5" style={{ color: colors.text.muted }}>
+              {activeRole === 'BUSINESS_OWNER'
+                ? 'Please correct that day’s logout time from the attendance records.'
+                : 'Please reach out to the Business Owner to fix this.'}
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* ── Header ── */}
       {!asTab && (
