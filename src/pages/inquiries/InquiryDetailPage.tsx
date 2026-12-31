@@ -86,6 +86,7 @@ function InquiryDetail({ inquiry }: { inquiry: InquiryResponse }) {
     mutationFn: (data: CreateInquiryLogRequest) => inquiriesApi.addLog(inquiry.id, data),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['inquiry-logs', inquiry.id] })
+      qc.invalidateQueries({ queryKey: ['inquiries'] })
       setLogNote('')
       toast('Activity logged', 'success')
       setFormError(null)

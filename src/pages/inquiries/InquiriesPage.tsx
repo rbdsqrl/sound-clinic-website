@@ -957,9 +957,9 @@ export default function InquiriesPage() {
           ) : (
             <>
               {/* Desktop header */}
-              <div className="hidden md:grid grid-cols-[2fr_1.1fr_1.3fr_1.1fr_1.1fr_1.5fr_44px] gap-5 px-5 py-3 border-b"
+              <div className="hidden md:grid grid-cols-[2fr_1.1fr_1.3fr_1.1fr_1.1fr_1.1fr_1.5fr_44px] gap-4 px-5 py-3 border-b"
                 style={{ borderColor: border.divider, background: surface.rowHover }}>
-                {['Name', 'Phone', 'Status', 'Start Date', 'Close Date', 'Next Action', ''].map(h => (
+                {['Name', 'Phone', 'Status', 'Start Date', 'Last Activity', 'Close Date', 'Next Action', ''].map(h => (
                   <span key={h} className="text-xs font-semibold uppercase tracking-wider"
                     style={{ color: colors.text.muted }}>{h}</span>
                 ))}
@@ -973,7 +973,7 @@ export default function InquiriesPage() {
                   onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}>
 
                   {/* Desktop */}
-                  <div className="hidden md:grid grid-cols-[2fr_1.1fr_1.3fr_1.1fr_1.1fr_1.5fr_44px] gap-5 items-center px-5 py-4">
+                  <div className="hidden md:grid grid-cols-[2fr_1.1fr_1.3fr_1.1fr_1.1fr_1.1fr_1.5fr_44px] gap-4 items-center px-5 py-4">
                     {/* Name */}
                     <button className="flex items-center gap-2.5 text-left min-w-0" onClick={() => openInquiry(inq)}>
                       <Avatar
@@ -1011,6 +1011,9 @@ export default function InquiriesPage() {
                     {/* Start / close dates */}
                     <button className="text-sm text-left" style={{ color: colors.text.muted }} onClick={() => openInquiry(inq)}>
                       {format(parseISO(inq.createdAt), 'd MMM, yyyy')}
+                    </button>
+                    <button className="text-sm text-left" style={{ color: colors.text.muted }} onClick={() => openInquiry(inq)}>
+                      {inq.lastActivityAt ? format(parseISO(inq.lastActivityAt), 'd MMM, yyyy') : <span style={{ color: colors.text.dim }}>—</span>}
                     </button>
                     <button className="text-sm text-left" style={{ color: colors.text.muted }} onClick={() => openInquiry(inq)}>
                       {inq.closedAt ? format(parseISO(inq.closedAt), 'd MMM, yyyy') : <span style={{ color: colors.text.dim }}>—</span>}
@@ -1062,6 +1065,11 @@ export default function InquiriesPage() {
                             <SourceBadge source={inq.source} />
                             <FollowUpBadge inq={inq} />
                           </div>
+                          {inq.lastActivityAt && (
+                            <p className="text-xs" style={{ color: colors.text.muted }}>
+                              Last activity {format(parseISO(inq.lastActivityAt), 'd MMM, yyyy')}
+                            </p>
+                          )}
                         </div>
                       </div>
                     </button>

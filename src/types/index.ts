@@ -48,6 +48,8 @@ export interface InquiryResponse {
   updatedAt: string
   /** When it was converted, discontinued or dropped — null while open. */
   closedAt?: string | null
+  /** Newest activity-timeline entry — sent by the list endpoint only. */
+  lastActivityAt?: string | null
 }
 
 export interface CreateInquiryRequest {
