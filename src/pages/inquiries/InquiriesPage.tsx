@@ -21,6 +21,7 @@ import { Select } from '../../components/ui/Select'
 import { roleLabel } from '../../components/ui/Badge'
 import { PageLoader } from '../../components/ui/Spinner'
 import { useToast } from '../../hooks/useToast'
+import { useUrlTab } from '../../hooks/useUrlTab'
 import { getApiError } from '../../lib/apiError'
 import { formatDateStr, formatDateTimeStr } from '../../lib/format'
 import { ROUTES } from '../../lib/routes'
@@ -772,10 +773,14 @@ export default function InquiriesPage() {
   const canAddInquiry = !!user &&
     (hasRole(user, 'BUSINESS_OWNER') || hasRole(user, 'CLINIC_HEAD') || hasRole(user, 'OFFICE_ADMIN'))
 
-  const [mainTab,       setMainTab]       = useState<'list' | 'analytics'>('list')
-  const [pageView,      setPageView]      = useState<'list' | 'calendar'>('list')
-  const [activeTab,     setActiveTab]     = useState<InquiryStatus | 'ALL'>('NEW')
-  const [mineOnly,      setMineOnly]      = useState(false)
+  // Every selection lives in the URL, so Back from an inquiry returns to the same list.
+  const [mainTab,  setMainTab]  = useUrlTab(['list', 'analytics'], 'list', { param: 'section' })
+  const [pageView, setPageView] = useUrlTab(['list', 'calendar'], 'list', { param: 'view' })
+  // Picking a status also leaves Analytics, whose funnel and cards link to the list. One URL update
+  // does both — two setters called in the same click would overwrite each other.
+  const [activeTab, setActiveTab] = useUrlTab(TABS.map(t => t.value), 'NEW', { reset: ['section'] })
+  const [owner, setOwner] = useUrlTab(['everyone', 'mine'], 'everyone', { param: 'owner' })
+  const mineOnly = owner === 'mine'
   const [actionTarget,  setActionTarget]  = useState<InquiryResponse | null>(null)
   const [convertTarget, setConvertTarget] = useState<InquiryResponse | null>(null)
   const [addOpen,       setAddOpen]       = useState(false)
@@ -899,7 +904,7 @@ export default function InquiriesPage() {
             </button>
           ))}
         </div>
-        <button onClick={() => setMineOnly(v => !v)}
+        <button onClick={() => setOwner(mineOnly ? 'everyone' : 'mine')}
           className="flex-shrink-0 px-3 py-1.5 rounded-full text-sm whitespace-nowrap transition-colors"
           style={mineOnly ? styles.filterTabActive : styles.filterTabInactive}>
           My inquiries
@@ -1215,7 +1220,7 @@ export default function InquiriesPage() {
             const pct   = funnelBase > 0 ? Math.round((count / funnelBase) * 100) : 0
             return (
               <button key={s}
-                onClick={() => { setActiveTab(activeTab === s ? 'ALL' : s); setMainTab('list') }}
+                onClick={() => setActiveTab(activeTab === s ? 'ALL' : s)}
                 className="flex items-center gap-3 group text-left w-full" style={{ outline: 'none' }}>
                 <div className="flex items-center gap-1.5 w-28 sm:w-40 flex-shrink-0">
                   <Icon size={12} style={{ color: colors.text.muted }} />
@@ -1250,7 +1255,7 @@ export default function InquiriesPage() {
           const count = counts[s] ?? 0
           return (
             <button key={s}
-              onClick={() => { setActiveTab(activeTab === s ? 'ALL' : s); setMainTab('list') }}
+              onClick={() => setActiveTab(activeTab === s ? 'ALL' : s)}
               className="rounded-2xl p-3 text-left transition-all"
               style={{
                 ...styles.card,

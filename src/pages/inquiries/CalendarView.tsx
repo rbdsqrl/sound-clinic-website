@@ -6,6 +6,7 @@ import {
   eachDayOfInterval, isSameMonth, isToday,
   startOfWeek as weekStart, addDays,
 } from 'date-fns'
+import { useUrlTab } from '../../hooks/useUrlTab'
 import { colors, border, surface, accentAlpha, paletteStyle, styles } from '../../theme'
 import type { InquiryResponse, InquiryStatus } from '../../types'
 
@@ -323,7 +324,7 @@ export function CalendarView({
   /** Present only for people allowed to add appointments — shows the Add button and makes days/hours clickable. */
   onAddAppointment?: (date?: Date, time?: string) => void
 }) {
-  const [viewMode, setViewMode] = useState<ViewMode>('month')
+  const [viewMode, setViewMode] = useUrlTab<ViewMode>(['month', 'week'], 'month', { param: 'range' })
   const [current,  setCurrent]  = useState(new Date())
 
   // Only show inquiries that have an appointment date

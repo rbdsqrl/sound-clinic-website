@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useNavigate, useParams, useLocation } from 'react-router-dom'
+import { Link, useNavigate, useParams, useLocation } from 'react-router-dom'
 import { Phone, Mail, Clock, CalendarDays, Trash2, UserCheck, ArrowLeft, ChevronLeft, ChevronRight, AlertCircle, XCircle, Pencil, Users } from 'lucide-react'
 import { format, parseISO, addDays, differenceInCalendarDays } from 'date-fns'
 import { inquiriesApi } from '../../api/inquiries'
@@ -187,13 +187,13 @@ function InquiryDetail({ inquiry }: { inquiry: InquiryResponse }) {
               <p key={a.userId} className="text-xs" style={{ color: colors.text.primary }}>
                 {a.name} ({roleLabel(a.role)}) has the same {a.matchedOn}
                 {a.patients.length > 0 && <> — {a.patients.map((p, i) => (
-                  <span key={p.id}>{i > 0 && ', '}<a href={ROUTES.patient(p.id)} className="underline" style={{ color: colors.accent }}>{p.name}</a></span>
+                  <span key={p.id}>{i > 0 && ', '}<Link to={ROUTES.patient(p.id)} className="underline" style={{ color: colors.accent }}>{p.name}</Link></span>
                 ))}</>}
               </p>
             ))}
             {matches.inquiries.map(m => (
               <p key={m.id} className="text-xs" style={{ color: colors.text.primary }}>
-                Earlier inquiry from <a href={ROUTES.inquiry(m.id)} className="underline" style={{ color: colors.accent }}>{m.name}</a>
+                Earlier inquiry from <Link to={ROUTES.inquiry(m.id)} className="underline" style={{ color: colors.accent }}>{m.name}</Link>
                 {' '}({STATUS_META[m.status].label}, {formatDateTimeStr(m.createdAt)}) — same {m.matchedOn}
               </p>
             ))}
